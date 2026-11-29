@@ -4,7 +4,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { SignJWT, jwtVerify } from 'jose';
 import { prisma } from '@/lib/prisma';
-import { canAccessPosControl, isAllowedOrigin } from '@/lib/security/auth-policy';
+import { canAccessPosControl, hasPermission, isAllowedOrigin, type Permission } from '@/lib/security/auth-policy';
 
 export const SESSION_COOKIE = 'pos_session';
 const key = process.env.SESSION_SECRET;
@@ -32,7 +32,7 @@ export async function getCurrentUser() {
     });
     if (!payload.sub) return null;
     const user = await prisma.user.findFirst({
-      where: { id: payload.sub, isActive: true, role: 'ADMIN' },
+      where: { id: payload.sub, isActive: true },
       select: { id: true, name: true, email: true, role: true },
     });
     return user && canAccessPosControl(user.role) ? user : null;
@@ -44,5 +44,12 @@ export async function requireUser() {
   if (!user) redirect('/login');
   return user;
 }
-export function canRegisterDevice(role: string) { return canAccessPosControl(role); }
+export function canRegisterDevice(role: string) { return hasPermission(role, 'inventory:create'); }
+export function canManageDevices(role: string) { return hasPermission(role, 'inventory:update'); }
+export function canRetireDevices(role: string) { return hasPermission(role, 'inventory:retire'); }
+export function canManageUsers(role: string) { return hasPermission(role, 'users:manage'); }
+export function canViewReports(role: string) { return hasPermission(role, 'reports:read'); }
+export function canExportReports(role: string) { return hasPermission(role, 'reports:export'); }
+export function canMoveDevices(role: string) { return hasPermission(role, 'inventory:move'); }
+export function hasRolePermission(role: string, permission: Permission) { return hasPermission(role, permission); }
 export function isSameOrigin(request: Request) { return isAllowedOrigin(request.headers.get('origin'), request.url); }
