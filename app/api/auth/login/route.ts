@@ -13,12 +13,10 @@ export async function POST(request: Request) {
   const size = Number(request.headers.get('content-length') ?? '0');
   if (Number.isFinite(size) && size > 2048) return fail('Solicitud demasiado grande', 413);
   let raw: string;
-  try { raw = await request.text(); }
-  catch { return fail('Solicitud inválida', 400); }
+  try { raw = await request.text(); } catch { return fail('Solicitud inválida', 400); }
   if (raw.length > 2048) return fail('Solicitud demasiado grande', 413);
   let payload: unknown;
-  try { payload = JSON.parse(raw); }
-  catch { return fail('JSON inválido', 400); }
+  try { payload = JSON.parse(raw); } catch { return fail('JSON inválido', 400); }
   const parsed = loginSchema.safeParse(payload);
   if (!parsed.success) return fail('Datos de acceso inválidos', 400);
   try {
