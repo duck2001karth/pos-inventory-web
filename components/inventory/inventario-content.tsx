@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, Download, Plus, Warehouse, Smartphone, PackageCheck, Wrench, MessageSquareText, CheckCircle2 } from 'lucide-react';
-import { requireUser } from '@/lib/auth';
+import { requireUser, canRegisterDevice, canManageDevices, canRetireDevices, canMoveDevices } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { INVENTORY_PAGE_SIZE, inventorySelect, inventoryWhere, inventoryUrl, parseInventoryFilters } from '@/lib/services/inventory-query';
 import type { InventoryDevice } from '@/types/inventory';
@@ -40,6 +40,9 @@ export default async function InventoryContent({ searchParams }: Props) {
   const rows = await prisma.device.findMany({ where, select: inventorySelect, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * INVENTORY_PAGE_SIZE, take: INVENTORY_PAGE_SIZE });
   const devices: InventoryDevice[] = rows.map(d => ({ id: d.id, internalCode: d.internalCode, serialNumber: d.serialNumber, imei: d.imei, imei2: d.imei2, status: d.status, notes: d.notes, createdAt: d.createdAt.toISOString(), model: d.model, currentLocation: d.currentLocation }));
   const canExport = user.role === 'ADMIN' || user.role === 'INVENTORY_MANAGER';
+  const canCreate = canRegisterDevice(user.role);
+  const canEdit = canManageDevices(user.role);
+  const canRetire = canRetireDevices(user.role);
   const exportParams = new URLSearchParams();
   if (filters.q) exportParams.set('q', filters.q);
   if (filters.model) exportParams.set('model', filters.model);
@@ -50,7 +53,7 @@ export default async function InventoryContent({ searchParams }: Props) {
   return <main className="min-w-0 space-y-6 px-4 py-6 pb-12 sm:px-6 xl:px-8">
     <header className="flex flex-wrap items-center justify-between gap-4">
       <div><p className="text-xs font-bold uppercase tracking-[.18em] text-[var(--app-accent)]">Control de dispositivos</p><h1 className="mt-2 text-2xl font-extrabold tracking-tight md:text-3xl">Inventario de POS</h1><p className="mt-1 text-sm text-[var(--app-muted)]">Consulta tus equipos, encuentra identificadores y filtra observaciones.</p></div>
-      <Link href="/inventario/registrar" className="app-primary"><Plus size={18}/> Nuevo dispositivo</Link>
+      {canCreate && <Link href="/inventario/registrar" className="app-primary"><Plus size={18}/> Nuevo dispositivo</Link>}
     </header>
     <section aria-label="Indicadores del inventario" className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
       {metrics.map(({ label, icon: Icon, tint }, i) => <div key={label} className="app-panel flex min-w-0 flex-col gap-3 p-4 sm:p-5"><div className="flex items-start justify-between gap-2"><p className="text-xs font-medium text-[var(--app-muted)] sm:text-sm">{label}</p><span className={`rounded-xl p-2 ${tint}`}><Icon size={18}/></span></div><p className="text-2xl font-bold tabular-nums tracking-tight sm:text-3xl">{values[i].toLocaleString('es-BO')}</p></div>)}
@@ -60,7 +63,7 @@ export default async function InventoryContent({ searchParams }: Props) {
         {canExport && <a href={`/api/reports/inventory${exportParams.size ? `?${exportParams}` : ''}`} className="inline-flex items-center gap-2 rounded-xl border border-[var(--app-border)] px-4 py-2.5 text-sm font-semibold text-[var(--app-fg)] transition hover:bg-[var(--app-hover)]"><Download size={18}/> Exportar Excel</a>}
       </div>
       <div className="px-4 py-3 sm:px-6"><InventoryFilters key={JSON.stringify(filters)} initial={filters}/></div>
-      <div className="px-4 pb-4 sm:px-6"><InventoryTable devices={devices} canMove={canExport}/></div>
+      <div className="px-4 pb-4 sm:px-6"><InventoryTable devices={devices} canMove={canMoveDevices(user.role)} canEdit={canEdit} canRetire={canRetire}/></div>
       <nav aria-label="Paginación" className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--app-border)] px-4 py-4 text-sm sm:px-6"><span className="text-[var(--app-muted)]">Página {page} de {totalPages} · {matches} dispositivos</span><div className="flex gap-2">
         {page > 1 ? <Link className="app-icon-button !w-auto gap-1 px-3" href={inventoryUrl(filters,page-1)}><ChevronLeft size={16}/> Anterior</Link> : <span className="app-icon-button !w-auto cursor-default gap-1 px-3 opacity-40"><ChevronLeft size={16}/>Anterior</span>}
         {page < totalPages ? <Link className="app-icon-button !w-auto gap-1 px-3" href={inventoryUrl(filters,page+1)}>Siguiente <ChevronRight size={16}/></Link> : <span className="app-icon-button !w-auto cursor-default gap-1 px-3 opacity-40">Siguiente <ChevronRight size={16}/></span>}

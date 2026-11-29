@@ -1,6 +1,6 @@
 import { BarChart3, ClipboardList, FileSpreadsheet, Package, Warehouse, Wrench, ArrowLeftRight, StickyNote } from 'lucide-react';
 
-import { requireUser, canRegisterDevice } from '@/lib/auth';
+import { requireUser, canExportReports } from '@/lib/auth';
 import {
   getReportOptions, getReportOverview, parseReportFilters,
   type ReportFilters,
@@ -70,7 +70,7 @@ export default async function ReportsContent({ searchParams }: { searchParams: P
           {overview.byMovement.length ? overview.byMovement.map(x => <div key={x.type} className="rounded-xl border border-[var(--app-border)] p-3"><p className="text-xs text-[var(--app-muted)]">{movementLabels[x.type] ?? x.type}</p><p className="mt-1 text-xl font-bold tabular-nums">{number(x.count)}</p></div>) : <p className="text-sm text-[var(--app-muted)]">Sin movimientos en el periodo.</p>}
         </div>
       </section>
-      <ReportDownloads filters={filters} canExport={canRegisterDevice(user.role)} />
+      <ReportDownloads filters={filters} canExport={canExportReports(user.role)} />
       <footer className="hidden text-xs text-[var(--app-muted)] print:block">POS Control — Reporte generado desde datos actuales. Fechas de ingreso y movimientos se filtran por separado. No constituye una fotografía histórica del inventario.</footer>
     </>}
   </main>;
