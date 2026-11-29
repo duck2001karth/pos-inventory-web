@@ -1,26 +1,10 @@
 import { NextResponse } from 'next/server';
-import { getCurrentUser } from '@/lib/auth';
+import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
-export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
-  const { id } = await context.params;
-  if (!id || id.length > 100) return NextResponse.json({ error: 'Identificador inválido' }, { status: 400 });
-  const device = await prisma.device.findUnique({
-    where: { id },
-    include: {
-      model: { select: { brand: true, model: true } },
-      currentLocation: { select: { id: true, code: true, name: true } },
-      movements: {
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 20,
-        include: {
-          actor: { select: { name: true } },
-          fromLocation: { select: { name: true } },
-          toLocation: { select: { name: true } },
-        },
-      },
-    },
-  });
-  if (!device) return NextResponse.json({ error: 'Dispositivo no encontrado' }, { status: 404 });
-  return NextResponse.json({ device }, { headers: { 'Cache-Control': 'private, no-store' } });
-}
+import { canManageDevices, canRetireDevices, getCurrentUser, isSameOrigin } from '@/lib/auth';
+const schema=z.object({serialNumber:z.string().trim().toUpperCase().min(6).max(100).regex(/^[A-Z0-9-]+$/).nullable().optional(),imei:z.string().regex(/^\d{15}$/).nullable().optional(),imei2:z.string().regex(/^\d{15}$/).nullable().optional(),notes:z.string().trim().max(1000).nullable().optional(),modelId:z.string().min(1).optional(),currentLocationId:z.string().min(1).optional(),status:z.enum(['IN_STOCK','ASSIGNED','IN_TRANSIT','IN_REPAIR','RETIRED','LOST']).optional()}).strict();
+const fail=(error:string,status:number)=>NextResponse.json({error},{status,headers:{'Cache-Control':'no-store'}});
+const luhn=(v:string|null|undefined)=>{if(!v)return true;if(!/^\d{15}$/.test(v))return false;let s=0;for(let i=0;i<15;i++){let n=+v[14-i];if(i%2){n*=2;if(n>9)n-=9;}s+=n;}return s%10===0;};
+export async function GET(_:Request,c:{params:Promise<{id:string}>}){const u=await getCurrentUser();if(!u)return fail('No autenticado',401);const {id}=await c.params;const device=await prisma.device.findUnique({where:{id},include:{model:true,currentLocation:true,movements:{orderBy:{createdAt:'desc'},take:30,include:{actor:{select:{name:true}},fromLocation:true,toLocation:true}}}});return device?NextResponse.json({device},{headers:{'Cache-Control':'private, no-store'}}):fail('Dispositivo no encontrado',404);}
+export async function PATCH(req:Request,c:{params:Promise<{id:string}>}){if(!isSameOrigin(req))return fail('Origen no autorizado',403);const u=await getCurrentUser();if(!u)return fail('No autenticado',401);if(!canManageDevices(u.role))return fail('Sin permiso para editar',403);const {id}=await c.params;let b:unknown;try{b=await req.json();}catch{return fail('JSON inválido',400);}const p=schema.safeParse(b);if(!p.success)return fail('Datos inválidos',400);const d=p.data;if(!luhn(d.imei)||!luhn(d.imei2))return fail('IMEI no supera Luhn',400);if(d.imei&&d.imei2&&d.imei===d.imei2)return fail('Los IMEI deben ser distintos',400);try{const out=await prisma.$transaction(async tx=>{const before=await tx.device.findUnique({where:{id}});if(!before)return null;if(d.modelId&&!await tx.deviceModel.findUnique({where:{id:d.modelId}}))throw Error('MODEL');if(d.currentLocationId&&!await tx.location.findFirst({where:{id:d.currentLocationId,isActive:true}}))throw Error('LOCATION');const serial=d.serialNumber===undefined?before.serialNumber:d.serialNumber,imei=d.imei===undefined?before.imei:d.imei,imei2=d.imei2===undefined?before.imei2:d.imei2;const dup=await tx.device.findFirst({where:{id:{not:id},OR:[...(serial?[{serialNumber:serial}]:[]),...(imei?[{imei},{imei2:imei}]:[]),...(imei2?[{imei:imei2},{imei2}]:[])]}});if(dup)throw Error('DUPLICATE');const updated=await tx.device.update({where:{id},data:{...d,serialNumber:serial,imei,imei2,notes:d.notes===undefined?before.notes:d.notes}});if((d.status&&d.status!==before.status)||(d.currentLocationId&&d.currentLocationId!==before.currentLocationId))await tx.inventoryMovement.create({data:{deviceId:id,type:d.status&&d.status!==before.status?'STATUS_CHANGE':'TRANSFER',actorId:u.id,fromLocationId:before.currentLocationId,toLocationId:d.currentLocationId??before.currentLocationId,previousStatus:before.status,newStatus:d.status??before.status,notes:'Actualización de ficha'}});await tx.auditLog.create({data:{action:'UPDATE',entityType:'Device',entityId:id,actorId:u.id,details:{before:{serialNumber:before.serialNumber,imei:before.imei,imei2:before.imei2,status:before.status,modelId:before.modelId,currentLocationId:before.currentLocationId,notes:before.notes},after:d}}});return updated;});return out?NextResponse.json({device:out}):fail('Dispositivo no encontrado',404);}catch(e){const m=e instanceof Error?e.message:'';return fail(m==='DUPLICATE'?'Identificador ya registrado':m==='MODEL'||m==='LOCATION'?'Modelo o ubicación inválidos':'No se pudo actualizar',m==='DUPLICATE'?409:m==='MODEL'||m==='LOCATION'?400:500);}}
+export async function DELETE(req:Request,c:{params:Promise<{id:string}>}){if(!isSameOrigin(req))return fail('Origen no autorizado',403);const u=await getCurrentUser();if(!u)return fail('No autenticado',401);if(!canRetireDevices(u.role))return fail('Sin permiso para retirar',403);const {id}=await c.params;try{const d=await prisma.$transaction(async tx=>{const before=await tx.device.findUnique({where:{id}});if(!before)return null;if(before.status==='RETIRED')return before;const updated=await tx.device.update({where:{id},data:{status:'RETIRED'}});await tx.inventoryMovement.create({data:{deviceId:id,type:'STATUS_CHANGE',actorId:u.id,fromLocationId:before.currentLocationId,toLocationId:before.currentLocationId,previousStatus:before.status,newStatus:'RETIRED',notes:'Retiro lógico; historial conservado'}});await tx.auditLog.create({data:{action:'DELETE',entityType:'Device',entityId:id,actorId:u.id,details:{strategy:'soft-delete',previousStatus:before.status}}});return updated;});return d?NextResponse.json({success:true,device:d}):fail('No encontrado',404);}catch{return fail('No se pudo retirar',500);}}
