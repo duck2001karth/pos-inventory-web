@@ -151,6 +151,8 @@ export default function OcrBatchRegister() {
   }
 
   const selected=items.find(item=>item.id===selectedId);
+  const selectedIndex=items.findIndex(item=>item.id===selectedId);
+  const navigateSelected=useCallback((direction:-1|1)=>{const next=itemsRef.current[selectedIndex+direction];if(next)setSelectedId(next.id);},[selectedIndex]);
   const selectedFingerprint=selected?getFingerprint(selected):'';
   useEffect(() => {
     if (!selected || busy || activeRef.current || selected.status!=='review') return;
@@ -231,7 +233,7 @@ export default function OcrBatchRegister() {
     </section>
     <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(260px,0.32fr)_minmax(0,1fr)]">
       <OcrBatchQueue items={items} selectedId={selectedId} disabled={busy} onSelect={setSelectedId} onRemove={removeItem}/>
-      <OcrBatchReview item={selected} disabled={busy} onUpdate={edit} onReviewed={checked => { const item=itemsRef.current.find(x=>x.id===selectedId); if(item)patch(item.id,{reviewed:checked}); }}/>
+      <OcrBatchReview item={selected} disabled={busy} position={selectedIndex+1} total={items.length} onNavigate={navigateSelected} onUpdate={edit} onReviewed={checked => { const item=itemsRef.current.find(x=>x.id===selectedId); if(item)patch(item.id,{reviewed:checked}); }}/>
     </div>
     {stats.saved>0 && <div role="status" className="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-sm text-emerald-700"><CheckCircle2 size={18}/>{stats.saved} dispositivos registrados. Puedes consultar los códigos en la cola.</div>}
     <div className="text-sm text-[var(--app-muted)]"><ClipboardCheck className="mr-2 inline-block" size={17}/>Las fotografías están solo en memoria de esta pestaña; al recargar se perderá el lote no guardado.</div>
