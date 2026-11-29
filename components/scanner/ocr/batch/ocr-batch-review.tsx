@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCircle2, MessageSquareText, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, MessageSquareText, ShieldCheck, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { BatchItem } from './batch-types';
 import { validateBatchItem } from './batch-validation';
 
@@ -11,6 +11,9 @@ type Props = {
   disabled: boolean;
   onUpdate: (field: EditableField, value: string) => void;
   onReviewed: (checked: boolean) => void;
+  position: number;
+  total: number;
+  onNavigate: (direction: -1 | 1) => void;
 };
 
 export default function OcrBatchReview({
@@ -18,6 +21,9 @@ export default function OcrBatchReview({
   disabled,
   onUpdate,
   onReviewed,
+  position,
+  total,
+  onNavigate,
 }: Props) {
   if (!item) {
     return (
@@ -80,6 +86,11 @@ export default function OcrBatchReview({
           <p className="text-xs text-[var(--app-muted)]">
             Amplía la fotografía para comprobar todos los dígitos.
           </p>
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--app-border)] p-2">
+            <button type="button" disabled={disabled || position <= 1} onClick={() => onNavigate(-1)} className="inline-flex min-h-10 items-center gap-1 rounded-lg px-3 text-sm font-semibold text-[var(--app-accent)] hover:bg-[var(--app-hover)] disabled:opacity-30"><ChevronLeft size={18}/>Anterior</button>
+            <span className="text-xs font-semibold tabular-nums text-[var(--app-muted)]">Imagen {position} de {total}</span>
+            <button type="button" disabled={disabled || position >= total} onClick={() => onNavigate(1)} className="inline-flex min-h-10 items-center gap-1 rounded-lg px-3 text-sm font-semibold text-[var(--app-accent)] hover:bg-[var(--app-hover)] disabled:opacity-30">Siguiente<ChevronRight size={18}/></button>
+          </div>
         </div>
 
         <div className="min-w-0 space-y-3">
