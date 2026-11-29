@@ -1,8 +1,26 @@
 import { z } from 'zod';
 
-/** Mientras exista un único operador autorizado, el acceso se limita al rol ADMIN. */
+export type AppRole = 'ADMIN' | 'INVENTORY_MANAGER' | 'OPERATOR' | 'VIEWER';
+export type Permission =
+  | 'inventory:read' | 'inventory:create' | 'inventory:update'
+  | 'inventory:retire' | 'inventory:move' | 'reports:read'
+  | 'reports:export' | 'users:manage' | 'settings:manage';
+
+const rolePermissions: Record<AppRole, readonly Permission[]> = {
+  ADMIN: ['inventory:read', 'inventory:create', 'inventory:update', 'inventory:retire', 'inventory:move', 'reports:read', 'reports:export', 'users:manage', 'settings:manage'],
+  INVENTORY_MANAGER: ['inventory:read', 'inventory:create', 'inventory:update', 'inventory:retire', 'inventory:move', 'reports:read', 'reports:export'],
+  OPERATOR: ['inventory:read', 'inventory:create', 'inventory:move', 'reports:read'],
+  VIEWER: ['inventory:read', 'reports:read'],
+};
+
+export function hasPermission(role: string | null | undefined, permission: Permission): boolean {
+  return Boolean(role && role in rolePermissions && rolePermissions[role as AppRole].includes(permission));
+}
 export function canAccessPosControl(role: string | null | undefined): boolean {
-  return role === 'ADMIN';
+  return role === 'ADMIN' || role === 'INVENTORY_MANAGER' || role === 'OPERATOR' || role === 'VIEWER';
+}
+export function canRegisterDevice(role: string | null | undefined): boolean {
+  return hasPermission(role, 'inventory:create');
 }
 
 export const loginSchema = z.object({
