@@ -95,10 +95,10 @@ export default function AlertDialog({
         aria-modal="true"
         aria-labelledby="alert-dialog-title"
         aria-describedby="alert-dialog-description"
-        className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+        className="w-full max-w-md rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] p-6 text-[var(--app-fg)] shadow-2xl"
       >
         <div className="flex justify-between gap-3">
-          <div className="rounded-xl bg-amber-100 p-3 text-amber-700">
+          <div className="rounded-xl bg-amber-100 p-3 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300">
             <AlertTriangle size={23} />
           </div>
 
@@ -107,7 +107,7 @@ export default function AlertDialog({
             disabled={loading}
             onClick={onCancel}
             aria-label="Cerrar"
-            className="self-start rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+            className="self-start rounded-lg p-2 text-[var(--app-muted)] hover:bg-[var(--app-hover)]"
           >
             <X size={20} />
           </button>
@@ -115,14 +115,14 @@ export default function AlertDialog({
 
         <h2
           id="alert-dialog-title"
-          className="mt-5 text-xl font-bold text-slate-900"
+          className="mt-5 text-xl font-bold text-[var(--app-fg)]"
         >
           {title}
         </h2>
 
         <p
           id="alert-dialog-description"
-          className="mt-2 text-sm leading-relaxed text-slate-600"
+          className="mt-2 text-sm leading-relaxed text-[var(--app-muted)]"
         >
           {description}
         </p>
