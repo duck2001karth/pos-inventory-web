@@ -46,7 +46,8 @@ export default function DeviceDetailModal({ device, canMove = false, canEdit = f
   }, [device?.id, onClose]);
   if (!device) return null;
   const d = loaded ?? device;
-  return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-2 sm:p-5" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+  return <>
+  <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-2 sm:p-5" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
     <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="device-dialog-title" className="flex max-h-[95dvh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-[var(--app-border)] bg-[var(--app-surface)] text-[var(--app-fg)] shadow-2xl">
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--app-border)] px-4 py-4 sm:px-6">
         <div className="min-w-0"><h2 id="device-dialog-title" className="text-lg font-bold">Ficha del dispositivo</h2><p className="text-xs text-[var(--app-muted)]">{d.model.brand} · {d.model.model}</p></div>
@@ -73,5 +74,7 @@ export default function DeviceDetailModal({ device, canMove = false, canEdit = f
         <button type="button" onClick={onClose} className="rounded-xl border border-[var(--app-border)] px-4 py-2.5 text-sm font-semibold">Cerrar</button>
       </footer>
     </section>
-  </div>;
+  </div>
+  <AlertDialog open={confirmRetireOpen} title="Retirar dispositivo" description="El dispositivo dejará de estar disponible para las operaciones habituales. Su ficha y su historial de movimientos se conservarán para auditoría." confirmText={retiring ? 'Retirando…' : 'Sí, retirar dispositivo'} cancelText="Conservar dispositivo" destructive loading={retiring} onConfirm={() => void retireDevice()} onCancel={() => setConfirmRetireOpen(false)} />
+  </>;
 }
