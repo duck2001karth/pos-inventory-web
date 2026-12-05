@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ArrowLeftRight, Clock3, Copy, LoaderCircle, X, Pencil, Archive } from 'lucide-react';
 import type { InventoryDevice } from '@/types/inventory';
 import StatusBadge from '@/components/ui/status-badge';
+import AlertDialog from '@/components/ui/alert-dialog';
 type Movement = { id: string; type: string; createdAt: string; notes: string | null; actor: { name: string }; fromLocation: { name: string } | null; toLocation: { name: string } | null };
 type FullDevice = InventoryDevice & { movements: Movement[] };
 const types: Record<string,string> = { RECEIPT: 'Ingreso', TRANSFER: 'Transferencia', DISPATCH: 'Salida', ASSIGNMENT: 'Asignación', RETURN: 'Devolución', STATUS_CHANGE: 'Cambio de estado', ADJUSTMENT: 'Ajuste' };
@@ -15,8 +16,9 @@ export default function DeviceDetailModal({ device, canMove = false, canEdit = f
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [retiring, setRetiring] = useState(false);
+  const [confirmRetireOpen, setConfirmRetireOpen] = useState(false);
   const [actionError, setActionError] = useState('');
-  async function retireDevice() { if (!device || !confirm('¿Retirar este dispositivo? Se conservará su historial.')) return; setRetiring(true); setActionError(''); try { const r=await fetch('/api/devices/'+device.id,{method:'DELETE'}); const data=await r.json(); if(!r.ok) throw new Error(data.error); onClose(); window.location.reload(); } catch(e) { setActionError(e instanceof Error?e.message:'No se pudo retirar'); } finally { setRetiring(false); } }
+  async function retireDevice() { if (!device) return; setRetiring(true); setActionError(''); try { const r=await fetch('/api/devices/'+device.id,{method:'DELETE'}); const data=await r.json(); if(!r.ok) throw new Error(data.error); setConfirmRetireOpen(false); onClose(); window.location.reload(); } catch(e) { setActionError(e instanceof Error?e.message:'No se pudo retirar'); } finally { setRetiring(false); } }
   const closeRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -65,7 +67,7 @@ export default function DeviceDetailModal({ device, canMove = false, canEdit = f
       </div>
       <footer className="flex flex-wrap justify-end gap-2 border-t border-[var(--app-border)] p-4">
         {canEdit && <Link href={'/inventario/'+d.id+'/editar'} onClick={onClose} className="app-primary"><Pencil size={16}/> Editar</Link>}
-        {canRetire && d.status !== 'RETIRED' && <button type="button" disabled={retiring} onClick={()=>void retireDevice()} className="rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-600 disabled:opacity-50"><Archive size={16}/> {retiring?'Retirando…':'Retirar'}</button>}
+        {canRetire && d.status !== 'RETIRED' && <button type="button" disabled={retiring} onClick={()=>setConfirmRetireOpen(true)} className="rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-600 disabled:opacity-50"><Archive size={16}/> {retiring?'Retirando…':'Retirar'}</button>}
         {actionError && <p role="alert" className="mr-auto text-sm text-red-600">{actionError}</p>}
         {canMove && d.status === 'IN_STOCK' && <Link href={`/movimientos/nuevo?deviceId=${encodeURIComponent(d.id)}`} onClick={onClose} className="app-primary"><ArrowLeftRight size={17}/> Transferir</Link>}
         <button type="button" onClick={onClose} className="rounded-xl border border-[var(--app-border)] px-4 py-2.5 text-sm font-semibold">Cerrar</button>
