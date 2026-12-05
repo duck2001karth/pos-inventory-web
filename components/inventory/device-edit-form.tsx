@@ -54,10 +54,10 @@ export default function DeviceEditForm({ device, models, locations }: Props) {
           <input className={input + ' font-mono'} value={form.serialNumber ?? ''} maxLength={100} onChange={event => setForm({ ...form, serialNumber: event.target.value })} />
         </label>
         <label className="space-y-2 text-sm font-semibold">IMEI 1
-          <input className={input + ' font-mono'} inputMode="numeric" value={form.imei ?? ''} maxLength={15} onChange={event => setForm({ ...form, imei: event.target.value.replace(/\\D/g, '').slice(0, 15) })} />
+          <input className={input + ' font-mono'} inputMode="numeric" value={form.imei ?? ''} maxLength={15} onChange={event => setForm({ ...form, imei: event.target.value.replace(/\D/g, '').slice(0, 15) })} />
         </label>
         <label className="space-y-2 text-sm font-semibold">IMEI 2
-          <input className={input + ' font-mono'} inputMode="numeric" value={form.imei2 ?? ''} maxLength={15} onChange={event => setForm({ ...form, imei2: event.target.value.replace(/\\D/g, '').slice(0, 15) })} />
+          <input className={input + ' font-mono'} inputMode="numeric" value={form.imei2 ?? ''} maxLength={15} onChange={event => setForm({ ...form, imei2: event.target.value.replace(/\D/g, '').slice(0, 15) })} />
         </label>
         <label className="space-y-2 text-sm font-semibold">Modelo
           <select className={input} value={form.modelId} onChange={event => setForm({ ...form, modelId: event.target.value })}>
