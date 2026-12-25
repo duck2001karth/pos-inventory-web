@@ -12,6 +12,7 @@ jobs:
     timeout-minutes: 15
     env:
       # URL ficticia solo para generar Prisma Client, nunca para conectar a DB.
+      DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
       DIRECT_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
     steps:
       - uses: actions/checkout@v4

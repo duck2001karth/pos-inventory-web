@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import AlertDialog from '@/components/ui/alert-dialog';
 import { ArrowLeftRight, Clock3, Copy, LoaderCircle, X, Pencil, Archive } from 'lucide-react';
 import type { InventoryDevice } from '@/types/inventory';
 import StatusBadge from '@/components/ui/status-badge';
@@ -11,12 +13,14 @@ function Detail({ label, value }: { label: string; value?: string | null }) {
   return <div className="min-w-0"><dt className="text-xs font-medium text-[var(--app-muted)]">{label}</dt><dd className="mt-1 break-all text-sm font-semibold">{value || '—'}</dd></div>;
 }
 export default function DeviceDetailModal({ device, canMove = false, canEdit = false, canRetire = false, onClose }: { device: InventoryDevice | null; canMove?: boolean; canEdit?: boolean; canRetire?: boolean; onClose: () => void }) {
+  const router = useRouter();
+  const [confirmRetire, setConfirmRetire] = useState(false);
   const [loaded, setLoaded] = useState<FullDevice | null>(null);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [retiring, setRetiring] = useState(false);
   const [actionError, setActionError] = useState('');
-  async function retireDevice() { if (!device || !confirm('¿Retirar este dispositivo? Se conservará su historial.')) return; setRetiring(true); setActionError(''); try { const r=await fetch('/api/devices/'+device.id,{method:'DELETE'}); const data=await r.json(); if(!r.ok) throw new Error(data.error); onClose(); window.location.reload(); } catch(e) { setActionError(e instanceof Error?e.message:'No se pudo retirar'); } finally { setRetiring(false); } }
+  async function retireDevice() { if (!device || retiring) return; setRetiring(true); setActionError(''); try { const r=await fetch('/api/devices/'+device.id,{method:'DELETE'}); const data=await r.json(); if(!r.ok) throw new Error(data.error ?? 'No se pudo retirar'); setConfirmRetire(false); onClose(); router.refresh(); } catch(e) { setActionError(e instanceof Error?e.message:'No se pudo retirar'); } finally { setRetiring(false); } }
   const closeRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -26,12 +30,12 @@ export default function DeviceDetailModal({ device, canMove = false, canEdit = f
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.body.style.overflow = 'hidden';
     closeRef.current?.focus();
-    setLoaded(null); setError(''); setLoading(true);
     fetch(`/api/devices/${encodeURIComponent(device.id)}`, { cache: 'no-store', signal: controller.signal })
       .then(async r => { const result = await r.json(); if (!r.ok) throw new Error(result.error ?? 'No se pudo cargar la ficha'); return result.device as FullDevice; })
       .then(setLoaded).catch(err => { if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'Error al cargar'); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     function keydown(e: KeyboardEvent) {
+      if (e.target instanceof Node && !dialogRef.current?.contains(e.target)) return;
       if (e.key === 'Escape') onClose();
       if (e.key !== 'Tab') return;
       const items = dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href]');
@@ -41,12 +45,12 @@ export default function DeviceDetailModal({ device, canMove = false, canEdit = f
     }
     document.addEventListener('keydown', keydown);
     return () => { controller.abort(); document.body.style.overflow = oldOverflow; document.removeEventListener('keydown', keydown); previousFocus?.focus(); };
-  }, [device?.id, onClose]);
+  }, [device, onClose]);
   if (!device) return null;
   const d = loaded ?? device;
-  return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-2 sm:p-5" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+  return <><div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-2 sm:p-5" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
     <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="device-dialog-title" className="flex max-h-[95dvh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-[var(--app-border)] bg-[var(--app-surface)] text-[var(--app-fg)] shadow-2xl">
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--app-border)] px-4 py-4 sm:px-6">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--app-border)] px-4 py-4 sm:px-6">
         <div className="min-w-0"><h2 id="device-dialog-title" className="text-lg font-bold">Ficha del dispositivo</h2><p className="text-xs text-[var(--app-muted)]">{d.model.brand} · {d.model.model}</p></div>
         <div className="flex items-center gap-2"><StatusBadge status={d.status}/><button ref={closeRef} type="button" onClick={onClose} aria-label="Cerrar ficha" className="app-icon-button"><X size={19}/></button></div>
       </header>
@@ -65,11 +69,13 @@ export default function DeviceDetailModal({ device, canMove = false, canEdit = f
       </div>
       <footer className="flex flex-wrap justify-end gap-2 border-t border-[var(--app-border)] p-4">
         {canEdit && <Link href={'/inventario/'+d.id+'/editar'} onClick={onClose} className="app-primary"><Pencil size={16}/> Editar</Link>}
-        {canRetire && d.status !== 'RETIRED' && <button type="button" disabled={retiring} onClick={()=>void retireDevice()} className="rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-600 disabled:opacity-50"><Archive size={16}/> {retiring?'Retirando…':'Retirar'}</button>}
-        {actionError && <p role="alert" className="mr-auto text-sm text-red-600">{actionError}</p>}
+        {canRetire && d.status !== 'RETIRED' && <button type="button" disabled={retiring} onClick={()=>{ setActionError(''); setConfirmRetire(true); }} className="app-secondary !text-[var(--app-danger)] disabled:opacity-50"><Archive size={16}/> {retiring?'Retirando…':'Retirar'}</button>}
+
         {canMove && d.status === 'IN_STOCK' && <Link href={`/movimientos/nuevo?deviceId=${encodeURIComponent(d.id)}`} onClick={onClose} className="app-primary"><ArrowLeftRight size={17}/> Transferir</Link>}
         <button type="button" onClick={onClose} className="rounded-xl border border-[var(--app-border)] px-4 py-2.5 text-sm font-semibold">Cerrar</button>
       </footer>
     </section>
-  </div>;
+  </div>
+    <AlertDialog open={confirmRetire} title="¿Retirar dispositivo?" description={`El POS ${d.internalCode} quedará retirado del inventario operativo. Se conservará su historial de movimientos.`} destructive confirmText="Retirar dispositivo" loading={retiring} error={actionError} onCancel={() => { setConfirmRetire(false); setActionError(''); }} onConfirm={() => void retireDevice()} />
+  </>;
 }

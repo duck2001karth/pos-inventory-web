@@ -4,9 +4,9 @@ type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; isLoading?: boolean };
 
 const styles: Record<Variant, string> = {
-  primary: 'border border-transparent bg-[var(--app-accent)] text-white hover:bg-[var(--app-accent-hover)]',
+  primary: 'border border-transparent bg-[var(--app-accent)] text-[var(--app-accent-contrast)] hover:bg-[var(--app-accent-hover)]',
   secondary: 'border border-[var(--app-border)] bg-[var(--app-surface)] text-[var(--app-fg)] hover:bg-[var(--app-hover)]',
-  danger: 'border border-transparent bg-[var(--app-danger)] text-white hover:brightness-95',
+  danger: 'border border-transparent bg-[var(--app-danger)] text-[var(--app-danger-contrast)] hover:brightness-95',
   ghost: 'border border-transparent bg-transparent text-[var(--app-fg)] hover:bg-[var(--app-hover)]',
 };
 

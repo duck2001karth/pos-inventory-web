@@ -7,15 +7,7 @@ import {
 import { prisma } from '@/lib/prisma';
 import { requireUser } from '@/lib/auth';
 import StatCard from './stat-card';
-
-const statusLabels: Record<string, string> = {
-  IN_STOCK: 'En almacén',
-  ASSIGNED: 'Asignado',
-  IN_TRANSIT: 'En tránsito',
-  IN_REPAIR: 'En reparación',
-  RETIRED: 'Retirado',
-  LOST: 'Extraviado',
-};
+import StatusBadge from '@/components/ui/status-badge';
 
 type ProgressBarProps = {
   value: number;
@@ -92,10 +84,10 @@ export default async function DashboardContent() {
 
       {/* Tarjetas: una columna en móviles estrechos, dos en móviles anchos, cuatro en escritorio. */}
       <section aria-label="Estadísticas principales" className="grid grid-cols-1 gap-3 min-[440px]:grid-cols-2 xl:grid-cols-4 xl:gap-4">
-        <StatCard title="Total de POS" value={total} icon={Smartphone} description="Equipos registrados" color="blue" />
-        <StatCard title="En almacén" value={inStock} icon={Warehouse} description="Disponibles para operación" color="green" />
-        <StatCard title="Asignados" value={assigned} icon={Package} description="Actualmente asignados" color="violet" />
-        <StatCard title="En reparación" value={inRepair} icon={Wrench} description="Pendientes de atención" color="amber" />
+        <Link href="/inventario" className="block min-w-0 rounded-2xl"><StatCard title="Total de POS" value={total} icon={Smartphone} description="Equipos registrados" color="blue" /></Link>
+        <Link href="/inventario?status=IN_STOCK" className="block min-w-0 rounded-2xl"><StatCard title="En almacén" value={inStock} icon={Warehouse} description="Disponibles para operación" color="green" /></Link>
+        <Link href="/inventario?status=ASSIGNED" className="block min-w-0 rounded-2xl"><StatCard title="Asignados" value={assigned} icon={Package} description="Actualmente asignados" color="violet" /></Link>
+        <Link href="/inventario?status=IN_REPAIR" className="block min-w-0 rounded-2xl"><StatCard title="En reparación" value={inRepair} icon={Wrench} description="Pendientes de atención" color="amber" /></Link>
       </section>
 
       <section className="grid min-w-0 gap-4 lg:grid-cols-2 2xl:grid-cols-[1.2fr_0.8fr]">
@@ -177,9 +169,7 @@ export default async function DashboardContent() {
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center justify-between gap-2 sm:flex-col sm:items-end">
-                    <span className="rounded-full bg-[var(--app-accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--app-accent)]">
-                      {statusLabels[device.status] ?? device.status}
-                    </span>
+                    <StatusBadge status={device.status}/>
                     <span className="text-xs text-[var(--app-muted)]">{device.currentLocation.name}</span>
                   </div>
                 </Link>

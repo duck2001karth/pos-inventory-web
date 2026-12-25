@@ -119,7 +119,7 @@ export default function ScannerPos({ onScan, label = 'código de barras', mode =
   }
 
   return <section className="space-y-3">
-    <button ref={openerRef} type="button" onClick={() => void start()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--app-accent)] px-4 py-3.5 font-semibold text-white">
+    <button ref={openerRef} type="button" onClick={() => void start()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--app-accent)] px-4 py-3.5 font-semibold text-[var(--app-accent-contrast)]">
       {mode === 'qr' ? <ScanLine size={20}/> : <Barcode size={20}/>} {mode === 'qr' ? 'Abrir lector QR con zoom' : `Escanear ${label} con zoom`}
     </button>
     {lastCode && <p role="status" className="flex gap-2 rounded-xl border border-emerald-300 p-3 text-sm"><CheckCircle2 size={18}/><span className="break-all">Código reconocido: {lastCode}</span></p>}

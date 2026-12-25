@@ -25,7 +25,7 @@ export default function OcrBatchQueue({items, selectedId, disabled, onSelect, on
             </span>
           </span>
         </button>
-        {item.status!=='saved' && <button type="button" disabled={disabled} onClick={() => onRemove(item.id)} aria-label={`Quitar ${item.name}`} className="rounded-lg p-2 text-[var(--app-muted)] hover:text-red-600 disabled:opacity-40"><Trash2 size={17}/></button>}
+        {item.status!=='saved' && <button type="button" disabled={disabled} onClick={() => onRemove(item.id)} aria-label={`Quitar ${item.name}`} className="rounded-lg p-2 text-[var(--app-muted)] hover:text-[var(--app-danger)] disabled:opacity-40"><Trash2 size={17}/></button>}
       </div>)}
       {!items.length && <p className="p-3 text-sm text-[var(--app-muted)]">Añade fotografías para comenzar.</p>}
     </div>

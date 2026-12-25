@@ -224,7 +224,7 @@ export default function OcrBatchRegister() {
         ['Fotos',stats.total],['Confirmadas',stats.ready],['Registradas',stats.saved],['Atención',stats.attention],
       ].map(([label,value])=><div key={label} className="rounded-xl bg-[var(--app-hover)] p-3"><p className="text-xs text-[var(--app-muted)]">{label}</p><p className="mt-1 text-2xl font-bold">{value}</p></div>)}</div>
       {phase && <p role="status" className="flex items-center gap-2 text-sm text-[var(--app-accent)]"><LoaderCircle className="animate-spin" size={17}/>{phase} {processed>0?`· ${processed} finalizadas`:''}</p>}
-      {error && <p role="alert" className="rounded-xl bg-amber-500/10 p-3 text-sm text-amber-700">{error}</p>}
+      {error && <p role="alert" className="rounded-xl bg-[var(--app-warning-soft)] p-3 text-sm text-[var(--app-warning)]">{error}</p>}
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={busy || !items.some(x=>['pending','error','invalid'].includes(x.status))} onClick={()=>void processAll()} className="app-primary disabled:opacity-40"><Images size={18}/>Analizar fotos pendientes</button>
         <button type="button" disabled={!readyToSave} onClick={()=>void saveAll()} className="flex min-h-11 items-center gap-2 rounded-xl border border-[var(--app-accent)] px-4 text-sm font-semibold text-[var(--app-accent)] disabled:opacity-40"><PackagePlus size={18}/>Registrar confirmadas ({stats.ready})</button>
@@ -235,7 +235,7 @@ export default function OcrBatchRegister() {
       <OcrBatchQueue items={items} selectedId={selectedId} disabled={busy} onSelect={setSelectedId} onRemove={removeItem}/>
       <OcrBatchReview item={selected} disabled={busy} position={selectedIndex+1} total={items.length} onNavigate={navigateSelected} onUpdate={edit} onReviewed={checked => { const item=itemsRef.current.find(x=>x.id===selectedId); if(item)patch(item.id,{reviewed:checked}); }}/>
     </div>
-    {stats.saved>0 && <div role="status" className="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-sm text-emerald-700"><CheckCircle2 size={18}/>{stats.saved} dispositivos registrados. Puedes consultar los códigos en la cola.</div>}
+    {stats.saved>0 && <div role="status" className="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-[var(--app-success-soft)] p-4 text-sm text-[var(--app-success)]"><CheckCircle2 size={18}/>{stats.saved} dispositivos registrados. Puedes consultar los códigos en la cola.</div>}
     <div className="text-sm text-[var(--app-muted)]"><ClipboardCheck className="mr-2 inline-block" size={17}/>Las fotografías están solo en memoria de esta pestaña; al recargar se perderá el lote no guardado.</div>
   </main>;
 }

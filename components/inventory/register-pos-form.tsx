@@ -238,13 +238,13 @@ export default function RegisterPosForm() {
         <div role="group" aria-label="Método de registro" className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
           <button type="button" disabled={saving} aria-pressed={mode === 'ocr'} onClick={() => changeMode('ocr')}
             className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border px-2 py-3 text-sm font-semibold transition disabled:opacity-50 sm:px-4 ${mode === 'ocr'
-              ? 'border-[var(--app-accent)] bg-[var(--app-accent)] text-white'
+              ? 'border-[var(--app-accent)] bg-[var(--app-accent)] text-[var(--app-accent-contrast)]'
               : 'border-[var(--app-border)] bg-[var(--app-surface)] text-[var(--app-fg)] hover:bg-[var(--app-hover)]'}`}>
             <Camera size={19} /> Registro con OCR
           </button>
           <button type="button" disabled={saving} aria-pressed={mode === 'manual'} onClick={() => changeMode('manual')}
             className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border px-2 py-3 text-sm font-semibold transition disabled:opacity-50 sm:px-4 ${mode === 'manual'
-              ? 'border-[var(--app-accent)] bg-[var(--app-accent)] text-white'
+              ? 'border-[var(--app-accent)] bg-[var(--app-accent)] text-[var(--app-accent-contrast)]'
               : 'border-[var(--app-border)] bg-[var(--app-surface)] text-[var(--app-fg)] hover:bg-[var(--app-hover)]'}`}>
             <Keyboard size={19} /> Registro manual
           </button>
@@ -298,7 +298,7 @@ export default function RegisterPosForm() {
               <input id="serialNumber" required autoComplete="off" maxLength={100} disabled={saving}
                 value={form.serialNumber} onChange={event => updateField('serialNumber', normalizeSerial(event.target.value))}
                 placeholder="Número de serie del POS" className={`${fieldClass} font-mono`} />
-              {form.serialNumber && !serialValid && <p className="text-xs text-amber-600">El S/N debe tener entre 6 y 100 caracteres alfanuméricos.</p>}
+              {form.serialNumber && !serialValid && <p className="text-xs text-[var(--app-warning)]">El S/N debe tener entre 6 y 100 caracteres alfanuméricos.</p>}
             </div>
             <div className="grid min-w-0 gap-4 sm:grid-cols-2">
               <div className="min-w-0 space-y-2">
@@ -306,15 +306,15 @@ export default function RegisterPosForm() {
                 <input id="imei" required inputMode="numeric" autoComplete="off" maxLength={15} disabled={saving}
                   value={form.imei} onChange={event => updateField('imei', event.target.value.replace(/\D/g, '').slice(0, 15))}
                   placeholder="15 dígitos" className={`${fieldClass} font-mono`} />
-                {form.imei && !imei1Valid && <p className="text-xs text-amber-600">Verifica los 15 dígitos y el control Luhn.</p>}
+                {form.imei && !imei1Valid && <p className="text-xs text-[var(--app-warning)]">Verifica los 15 dígitos y el control Luhn.</p>}
               </div>
               <div className="min-w-0 space-y-2">
                 <label htmlFor="imei2" className={labelClass}>IMEI 2 {isV2s ? '*' : '(opcional)'}</label>
                 <input id="imei2" required={isV2s} inputMode="numeric" autoComplete="off" maxLength={15} disabled={saving}
                   value={form.imei2} onChange={event => updateField('imei2', event.target.value.replace(/\D/g, '').slice(0, 15))}
                   placeholder="Segundo IMEI, si corresponde" className={`${fieldClass} font-mono`} />
-                {form.imei2 && !imei2Valid && <p className="text-xs text-amber-600">Revisa el IMEI 2 y su dígito de control.</p>}
-                {!differentImeis && <p className="text-xs font-semibold text-red-600">Ambos IMEI deben ser diferentes.</p>}
+                {form.imei2 && !imei2Valid && <p className="text-xs text-[var(--app-warning)]">Revisa el IMEI 2 y su dígito de control.</p>}
+                {!differentImeis && <p className="text-xs font-semibold text-[var(--app-danger)]">Ambos IMEI deben ser diferentes.</p>}
               </div>
             </div>
             <div className="space-y-2">
@@ -328,17 +328,17 @@ export default function RegisterPosForm() {
               {!valid && <p className="text-sm text-[var(--app-muted)]">Completa los campos obligatorios para comprobar duplicados.</p>}
               {valid && currentCheck.status === 'idle' && <p role="status" className="flex items-center gap-2 text-sm text-[var(--app-muted)]"><LoaderCircle size={17} className="animate-spin" /> Preparando verificación...</p>}
               {currentCheck.status === 'checking' && <p role="status" className="flex items-center gap-2 text-sm text-[var(--app-accent)]"><LoaderCircle size={17} className="animate-spin" />{currentCheck.message}</p>}
-              {currentCheck.status === 'available' && <p role="status" className="flex items-center gap-2 rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-600"><CheckCircle2 size={19} />{currentCheck.message}</p>}
+              {currentCheck.status === 'available' && <p role="status" className="flex items-center gap-2 rounded-xl bg-[var(--app-success-soft)] p-3 text-sm text-[var(--app-success)]"><CheckCircle2 size={19} />{currentCheck.message}</p>}
               {currentCheck.status === 'duplicate' && (
-                <div role="alert" className="rounded-xl bg-red-500/10 p-3 text-sm text-red-600">
+                <div role="alert" className="rounded-xl bg-[var(--app-danger-soft)] p-3 text-sm text-[var(--app-danger)]">
                   <p className="flex items-center gap-2 font-semibold"><AlertCircle size={18} /> Dispositivo duplicado</p>
                   <p className="mt-2">{currentCheck.message}</p>
                   {currentCheck.internalCode && <p className="mt-1 break-all font-mono text-xs">Código: {currentCheck.internalCode}</p>}
                 </div>
               )}
-              {currentCheck.status === 'error' && <p role="alert" className="rounded-xl bg-amber-500/10 p-3 text-sm text-amber-600">{currentCheck.message}</p>}
+              {currentCheck.status === 'error' && <p role="alert" className="rounded-xl bg-[var(--app-warning-soft)] p-3 text-sm text-[var(--app-warning)]">{currentCheck.message}</p>}
             </div>
-            {error && <p role="alert" className="flex items-start gap-2 rounded-xl bg-red-500/10 p-3 text-sm text-red-600"><AlertCircle size={18} className="shrink-0" />{error}</p>}
+            {error && <p role="alert" className="flex items-start gap-2 rounded-xl bg-[var(--app-danger-soft)] p-3 text-sm text-[var(--app-danger)]"><AlertCircle size={18} className="shrink-0" />{error}</p>}
             <div className="grid gap-3 sm:grid-cols-2">
               <button type="submit" disabled={!canSave} className="app-primary min-h-12 w-full disabled:cursor-not-allowed disabled:opacity-40">
                 {saving ? <><LoaderCircle size={20} className="animate-spin" /> Registrando POS...</> : <><PackagePlus size={20} /> Registrar POS</>}
@@ -358,7 +358,7 @@ export default function RegisterPosForm() {
             <div className="flex justify-end">
               <button ref={successCloseRef} type="button" onClick={() => setSavedDevice(null)} aria-label="Cerrar confirmación" className="app-icon-button"><X size={20} /></button>
             </div>
-            <span className="mx-auto mt-2 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600"><CheckCircle2 size={39} /></span>
+            <span className="mx-auto mt-2 flex h-16 w-16 items-center justify-center rounded-full bg-[var(--app-success-soft)] text-[var(--app-success)]"><CheckCircle2 size={39} /></span>
             <h2 id="registration-success-title" className="mt-4 text-xl font-bold">¡POS registrado correctamente!</h2>
             <p className="mt-2 text-sm leading-6 text-[var(--app-muted)]">El equipo fue registrado en el inventario y se generó su entrada al almacén.</p>
             <div className="mt-5 space-y-2 rounded-xl bg-[var(--app-hover)] p-4 text-left text-sm">

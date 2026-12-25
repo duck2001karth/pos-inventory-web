@@ -50,6 +50,7 @@ export default function WarehousesManager({ initialWarehouses, canManage }: Prop
     document.body.style.overflow = 'hidden';
     closeRef.current?.focus();
     function handleKey(event: KeyboardEvent) {
+      if (event.target instanceof Node && !dialogRef.current?.contains(event.target)) return;
       if (event.key === 'Escape' && !busy) setFormOpen(false);
       if (event.key !== 'Tab') return;
       const nodes = dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled)');
@@ -115,7 +116,6 @@ export default function WarehousesManager({ initialWarehouses, canManage }: Prop
       setConfirmDeactivate(null); router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No se pudo desactivar');
-      setConfirmDeactivate(null);
     } finally { setBusy(false); }
   }
   const field = 'w-full min-w-0 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] px-3 py-2.5 text-sm text-[var(--app-fg)] outline-none focus:border-[var(--app-accent)]';
@@ -151,11 +151,11 @@ export default function WarehousesManager({ initialWarehouses, canManage }: Prop
           </div>
         </div>
         <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
-          <div className="relative min-w-0 flex-1"><Search size={17} className="absolute left-3 top-3 text-[var(--app-muted)]"/><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar código, nombre o dirección" aria-label="Buscar almacenes" className={`${field} pl-10`}/></div>
+          <div className="app-search-field flex-1"><Search size={17} aria-hidden="true"/><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar código, nombre o dirección" aria-label="Buscar almacenes" /></div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyActive} onChange={(event) => setOnlyActive(event.target.checked)} className="accent-[#e94c62]"/> Solo activos</label>
         </div>
         {notice && <p role="status" className="mx-4 mb-3 rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-600">{notice}</p>}
-        {error && !formOpen && <p role="alert" className="mx-4 mb-3 rounded-xl bg-red-500/10 p-3 text-sm text-red-600">{error}</p>}
+        {error && !formOpen && !confirmDeactivate && <p role="alert" className="mx-4 mb-3 rounded-xl bg-red-500/10 p-3 text-sm text-red-600">{error}</p>}
         {filtered.length === 0 ? <div className="p-10 text-center text-sm text-[var(--app-muted)]">No se encontraron almacenes para esta búsqueda.</div> : (
           <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3 sm:p-5">
             {filtered.map((row) => <article key={row.id} className="flex min-w-0 flex-col rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] p-4 shadow-sm">
@@ -167,7 +167,7 @@ export default function WarehousesManager({ initialWarehouses, canManage }: Prop
               <div className="mt-3 flex items-baseline gap-2 rounded-xl bg-[var(--app-hover)] p-3"><span className="text-2xl font-bold tabular-nums">{row.deviceCount}</span><span className="text-xs text-[var(--app-muted)]">POS ubicados aquí</span></div>
               <div className="mt-auto flex flex-wrap gap-2 pt-4">
                 {canManage && <button type="button" onClick={() => openEdit(row)} className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl border border-[var(--app-border)] px-3 text-sm font-semibold hover:bg-[var(--app-hover)]"><Edit3 size={16}/> Editar</button>}
-                {canManage && row.isActive && row.code !== 'ALM-001' && <button type="button" disabled={row.deviceCount > 0} title={row.deviceCount > 0 ? 'Transfiere los POS antes de desactivar' : 'Desactivar almacén'} onClick={() => setConfirmDeactivate(row)} className="inline-flex min-h-10 items-center rounded-xl border border-[var(--app-border)] px-3 text-xs text-[var(--app-muted)] disabled:cursor-not-allowed disabled:opacity-40">Desactivar</button>}
+                {canManage && row.isActive && row.code !== 'ALM-001' && <button type="button" disabled={row.deviceCount > 0} title={row.deviceCount > 0 ? 'Transfiere los POS antes de desactivar' : 'Desactivar almacén'} onClick={() => { setError(''); setNotice(''); setConfirmDeactivate(row); }} className="inline-flex min-h-10 items-center rounded-xl border border-[var(--app-border)] px-3 text-xs text-[var(--app-muted)] disabled:cursor-not-allowed disabled:opacity-40">Desactivar</button>}
               </div>
             </article>)}
           </div>
@@ -182,13 +182,13 @@ export default function WarehousesManager({ initialWarehouses, canManage }: Prop
             <div><label htmlFor="wh-name" className="mb-1 block text-sm font-semibold">Nombre *</label><input id="wh-name" required minLength={3} maxLength={100} disabled={busy} value={form.name} onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))} placeholder="Almacén secundario" className={field}/></div>
             <div><label htmlFor="wh-address" className="mb-1 block text-sm font-semibold">Dirección</label><input id="wh-address" maxLength={250} disabled={busy} value={form.address} onChange={(event) => setForm((prev) => ({ ...prev, address: event.target.value }))} placeholder="Ciudad, zona o referencia" className={field}/></div>
             <div><label htmlFor="wh-description" className="mb-1 block text-sm font-semibold">Descripción</label><textarea id="wh-description" rows={3} maxLength={500} disabled={busy} value={form.description} onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))} className={field}/></div>
-            {editing && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.isActive} disabled={busy || editing.code === 'ALM-001' || (editing.deviceCount > 0 && form.isActive)} onChange={(event) => setForm((prev) => ({ ...prev, isActive: event.target.checked }))} className="accent-[#e94c62]"/> Almacén activo</label>}
+            {editing && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.isActive} disabled={busy || editing.isActive} onChange={(event) => setForm((prev) => ({ ...prev, isActive: event.target.checked }))} className="accent-[#e94c62]"/> Almacén activo {editing.isActive && <span className="text-xs text-[var(--app-muted)]">(desactivar desde la lista)</span>}</label>}
             {error && <p role="alert" className="rounded-xl bg-red-500/10 p-3 text-sm text-red-600">{error}</p>}
             <div className="flex justify-end gap-2 border-t border-[var(--app-border)] pt-4"><button type="button" disabled={busy} onClick={() => setFormOpen(false)} className="rounded-xl border border-[var(--app-border)] px-4 py-2.5 text-sm font-semibold">Cancelar</button><button type="submit" disabled={busy} className="app-primary"><Check size={17}/>{busy ? 'Guardando...' : 'Guardar almacén'}</button></div>
           </form>
         </div>
       </div>}
-      <AlertDialog open={Boolean(confirmDeactivate)} title="¿Desactivar almacén?" description={`El almacén ${confirmDeactivate?.code ?? ''} dejará de estar disponible como destino de transferencias. Esta acción no elimina su historial.`} destructive confirmText="Desactivar" loading={busy} onCancel={() => setConfirmDeactivate(null)} onConfirm={() => void deactivate()} />
+      <AlertDialog open={Boolean(confirmDeactivate)} title="¿Desactivar almacén?" description={`El almacén ${confirmDeactivate?.code ?? ''} dejará de estar disponible como destino de transferencias. Esta acción no elimina su historial.`} destructive confirmText="Desactivar" loading={busy} error={error} onCancel={() => { setConfirmDeactivate(null); setError(''); }} onConfirm={() => void deactivate()} />
     </main>
   );
 }

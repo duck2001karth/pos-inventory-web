@@ -1,46 +1,22 @@
+type StatusBadgeProps = { status: string };
 
-type StatusBadgeProps = {
-  status: string;
+export const statusLabels: Record<string, string> = {
+  IN_STOCK: 'En almacén', ASSIGNED: 'Asignado', IN_TRANSIT: 'En tránsito',
+  IN_REPAIR: 'En reparación', RETIRED: 'Retirado', LOST: 'Extraviado',
 };
 
-const statusMap: Record<
-  string,
-  {
-    label: string;
-    className: string;
-  }
-> = {
-  IN_STOCK: {
-    label: 'En almacén',
-    className: 'bg-green-100 text-green-800',
-  },
-  ASSIGNED: {
-    label: 'Asignado',
-    className: 'bg-blue-100 text-blue-800',
-  },
-  IN_REPAIR: {
-    label: 'En reparación',
-    className: 'bg-amber-100 text-amber-800',
-  },
-  RETIRED: {
-    label: 'Retirado',
-    className: 'bg-slate-200 text-slate-700',
-  },
+const tones: Record<string, string> = {
+  IN_STOCK: 'bg-[var(--app-success-soft)] text-[var(--app-success)]',
+  ASSIGNED: 'bg-[var(--app-accent-soft)] text-[var(--app-accent)]',
+  IN_TRANSIT: 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200',
+  IN_REPAIR: 'bg-[var(--app-warning-soft)] text-[var(--app-warning)]',
+  RETIRED: 'bg-[var(--app-hover)] text-[var(--app-muted)]',
+  LOST: 'bg-[var(--app-danger-soft)] text-[var(--app-danger)]',
 };
 
-export default function StatusBadge({
-  status,
-}: StatusBadgeProps) {
-  const config = statusMap[status] ?? {
-    label: status.replaceAll('_', ' '),
-    className: 'bg-slate-100 text-slate-700',
-  };
-
-  return (
-    <span
-      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${config.className}`}
-    >
-      {config.label}
-    </span>
-  );
+export default function StatusBadge({ status }: StatusBadgeProps) {
+  return <span className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold leading-tight ${tones[status] ?? tones.RETIRED}`}>
+    <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-current"/>
+    <span className="min-w-0">{statusLabels[status] ?? status.replaceAll('_', ' ')}</span>
+  </span>;
 }

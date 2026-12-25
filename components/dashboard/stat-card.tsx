@@ -33,7 +33,7 @@ export default function StatCard({
   return (
     <article className="relative min-w-0 overflow-hidden rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] p-4 shadow-sm transition-shadow hover:shadow-md sm:p-5">
       <div className="flex items-start justify-between gap-2">
-        <p className="text-sm font-medium text-[var(--app-muted)]">{title}</p>
+        <p className="min-w-0 break-words text-sm font-medium text-[var(--app-muted)]">{title}</p>
         <span className={`shrink-0 rounded-xl p-2.5 ${tones[color]}`}><Icon size={21} aria-hidden="true" /></span>
       </div>
       <p className="mt-3 text-3xl font-bold tracking-tight tabular-nums">{value.toLocaleString('es-BO')}</p>

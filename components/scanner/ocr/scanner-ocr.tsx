@@ -20,5 +20,37 @@ export default function ScannerOcr({onExtract}:{onExtract:(data:SunmiLabelData)=
       const result=await recognizeSunmiLabel(file,(value,message)=>{if(mounted.current){setProgress(value);setStatus(message);}});
       if(!mounted.current)return;const nextUrl=URL.createObjectURL(file);if(urlRef.current)URL.revokeObjectURL(urlRef.current);urlRef.current=nextUrl;setImageUrl(nextUrl);setData(result.data);setIssues(result.issues);setRaw(result.rawText);setModal(true);
     }catch(e){if(mounted.current)setError(e instanceof Error?e.message:'No se pudo interpretar la etiqueta.');}finally{busy.current=false;if(mounted.current)setLoading(false);}}
-  return <section className="space-y-4 rounded-2xl border border-blue-200 bg-blue-50/40 p-4"><div className="flex items-start gap-3"><ScanText className="mt-1 text-blue-600"/><div><h2 className="font-semibold">Reconocimiento SUNMI</h2><p className="text-sm text-slate-600">Captura la etiqueta completa; dos lecturas ayudan a detectar discrepancias.</p></div></div><OcrCapture disabled={loading} onImage={file=>void process(file)}/>{loading&&<div role="status" className="space-y-2 rounded-xl bg-white p-3 text-sm"><p className="flex items-center gap-2"><LoaderCircle size={18} className="animate-spin"/>{status}</p><div className="h-2 overflow-hidden rounded-full bg-slate-200"><div className="h-full bg-blue-600" style={{width:`${progress}%`}}/></div><p>{progress}%</p></div>}{error&&<p role="alert" className="flex items-center gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-700"><AlertTriangle size={18}/>{error}</p>}{success&&<p role="status" className="flex items-center gap-2 rounded-xl bg-green-50 p-3 text-sm text-green-800"><CheckCircle2 size={18}/>{success}</p>}{raw&&<div><button type="button" onClick={()=>setShowRaw(x=>!x)} className="text-sm font-semibold text-blue-700 underline">{showRaw?'Ocultar lecturas':'Ver lecturas OCR'}</button>{showRaw&&<pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-xl bg-white p-3 text-xs">{raw}</pre>}</div>}<p className="text-xs text-slate-500">La foto se procesa en el navegador. Confirma siempre los identificadores antes del registro.</p><OcrConfirmModal open={modal} initialData={data} imageUrl={imageUrl} issues={issues} onCancel={()=>setModal(false)} onConfirm={confirmed=>{onExtract(confirmed);setModal(false);setSuccess('Datos revisados. La comprobación de duplicados ocurre en el formulario.');}}/></section>;
+  return (
+    <section className="app-ocr-panel space-y-4 p-4">
+      <div className="flex items-start gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--app-accent-soft)] text-[var(--app-accent)]">
+          <ScanText size={22} aria-hidden="true"/>
+        </span>
+        <div className="min-w-0">
+          <h2 className="font-semibold">Reconocimiento SUNMI</h2>
+          <p className="mt-1 text-sm leading-relaxed text-[var(--app-muted)]">Captura la etiqueta completa; dos lecturas ayudan a detectar discrepancias.</p>
+        </div>
+      </div>
+      <OcrCapture disabled={loading} onImage={file => void process(file)}/>
+      {loading && (
+        <div role="status" className="space-y-2 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] p-3 text-sm">
+          <p className="flex items-center gap-2"><LoaderCircle size={18} className="animate-spin text-[var(--app-accent)]"/>{status}</p>
+          <div role="progressbar" aria-label="Progreso OCR" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} className="h-2 overflow-hidden rounded-full bg-[var(--app-hover)]">
+            <div className="h-full rounded-full bg-[var(--app-accent)]" style={{width: `${progress}%`}}/>
+          </div>
+          <p className="text-xs tabular-nums text-[var(--app-muted)]">{progress}%</p>
+        </div>
+      )}
+      {error && <p role="alert" className="app-feedback app-feedback-danger flex items-start gap-2"><AlertTriangle size={18}/><span className="min-w-0 break-words">{error}</span></p>}
+      {success && <p role="status" className="app-feedback app-feedback-success flex items-start gap-2"><CheckCircle2 size={18}/><span className="min-w-0 break-words">{success}</span></p>}
+      {raw && (
+        <div>
+          <button type="button" aria-expanded={showRaw} onClick={() => setShowRaw(value => !value)} className="text-sm font-semibold text-[var(--app-accent)] underline">{showRaw ? 'Ocultar lecturas' : 'Ver lecturas OCR'}</button>
+          {showRaw && <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] p-3 text-xs">{raw}</pre>}
+        </div>
+      )}
+      <p className="text-xs leading-relaxed text-[var(--app-muted)]">La foto se procesa en el navegador. Confirma siempre los identificadores antes del registro.</p>
+      <OcrConfirmModal open={modal} initialData={data} imageUrl={imageUrl} issues={issues} onCancel={() => setModal(false)} onConfirm={confirmed => {onExtract(confirmed);setModal(false);setSuccess('Datos revisados. La comprobación de duplicados ocurre en el formulario.');}}/>
+    </section>
+  );
 }

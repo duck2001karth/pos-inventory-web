@@ -22,7 +22,7 @@ npm run build
 
 ## Vercel
 - Producción asociada a la rama `main`.
-- Variables de entorno configuradas en Production: `DATABASE_URL`, `DIRECT_URL`, `SESSION_SECRET`, `SUPABASE_CA_CERT_BASE64`.
+- Variables de entorno configuradas en Production: `DB_MODE=supabase`, `DATABASE_URL`, `DIRECT_URL`, `SESSION_SECRET`, `SUPABASE_CA_CERT_BASE64`.
 - Nunca exponer esos valores en `NEXT_PUBLIC_*` ni en logs.
 - `SESSION_SECRET` >= 32 caracteres aleatorios.
 - No usar rutas de Windows en `NODE_EXTRA_CA_CERTS` dentro de Vercel.

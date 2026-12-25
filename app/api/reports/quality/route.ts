@@ -1,3 +1,68 @@
-import {NextResponse} from 'next/server';import ExcelJS from 'exceljs';import {prisma} from '@/lib/prisma';import {canExportReports,getCurrentUser} from '@/lib/auth';
-const luhn=(v:string|null)=>{if(!v||!/^\d{15}$/.test(v))return false;let s=0;for(let i=0;i<15;i++){let n=+v[14-i];if(i%2){n*=2;if(n>9)n-=9;}s+=n;}return s%10===0;};
-export async function GET(){const u=await getCurrentUser();if(!u)return NextResponse.json({error:'No autenticado'},{status:401});if(!canExportReports(u.role))return NextResponse.json({error:'Sin permisos de auditoría'},{status:403});const ds=await prisma.device.findMany({select:{internalCode:true,serialNumber:true,imei:true,imei2:true,status:true,createdAt:true,model:{select:{brand:true,model:true}},currentLocation:{select:{name:true}}},orderBy:{createdAt:'desc'},take:10000});const sc=new Map<string,number>(),ic=new Map<string,number>();for(const d of ds){if(d.serialNumber)sc.set(d.serialNumber,(sc.get(d.serialNumber)||0)+1);for(const x of [d.imei,d.imei2])if(x)ic.set(x,(ic.get(x)||0)+1);}const rows=ds.map(d=>{const issues:string[]=[],rec:string[]=[];if(!d.serialNumber){issues.push('S/N ausente');rec.push('Verificar etiqueta física');}else{if(!/^[A-Z0-9-]{6,100}$/.test(d.serialNumber)){issues.push('S/N con formato inválido');rec.push('Contrastar con etiqueta original');}if((sc.get(d.serialNumber)||0)>1){issues.push('S/N duplicado');rec.push('Identificar el registro físico correcto');}if(d.serialNumber.length>=25){issues.push('S/N inusualmente largo; revisión manual');rec.push('Comparar con etiqueta; no truncar ni modificar automáticamente');}}if(!d.imei){issues.push('IMEI 1 ausente');rec.push('Verificar IMEI en dispositivo');}else if(!luhn(d.imei)){issues.push('IMEI 1 falla Luhn');rec.push('Releer IMEI y cotejar fuente física');}if(d.model.model==='V2s / T5940'&&!d.imei2){issues.push('IMEI 2 ausente para modelo V2s');rec.push('Confirmar el segundo IMEI en la etiqueta del equipo');}if(d.imei2&&!luhn(d.imei2)){issues.push('IMEI 2 falla Luhn');rec.push('Releer segundo IMEI');}if(d.imei&&d.imei2&&d.imei===d.imei2)issues.push('IMEI 1 e IMEI 2 idénticos');if((d.imei&&(ic.get(d.imei)||0)>1)||(d.imei2&&(ic.get(d.imei2)||0)>1))issues.push('IMEI duplicado');const result=issues.some(x=>/falla|inválido|duplicado|idénticos/.test(x))?'INCORRECTO':issues.length?'REVISAR':'CORRECTO';return {code:d.internalCode,brand:d.model.brand,model:d.model.model,serial:d.serialNumber||'',imei:d.imei||'',imei2:d.imei2||'',status:d.status,location:d.currentLocation.name,result,issues:issues.join(' | '),recommendations:rec.join(' | '),date:d.createdAt};});const w=new ExcelJS.Workbook(),s=w.addWorksheet('Auditoría');s.columns=[{header:'Código interno',key:'code',width:42},{header:'Marca',key:'brand',width:14},{header:'Modelo',key:'model',width:22},{header:'S/N completo',key:'serial',width:32},{header:'IMEI 1',key:'imei',width:20},{header:'IMEI 2',key:'imei2',width:20},{header:'Estado',key:'status',width:18},{header:'Ubicación',key:'location',width:22},{header:'Resultado',key:'result',width:16},{header:'Hallazgos',key:'issues',width:48},{header:'Recomendaciones',key:'recommendations',width:55},{header:'Fecha',key:'date',width:22}];s.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};s.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1E3A8A'}};for(const r of rows)s.addRow(r);for(const k of ['code','serial','imei','imei2'])s.getColumn(k).numFmt='@';s.views=[{state:'frozen',ySplit:1}];s.autoFilter={from:'A1',to:'L1'};const sum=w.addWorksheet('Resumen');sum.addRows([['Resultado','Cantidad'],['CORRECTO',rows.filter(x=>x.result==='CORRECTO').length],['REVISAR',rows.filter(x=>x.result==='REVISAR').length],['INCORRECTO',rows.filter(x=>x.result==='INCORRECTO').length],['Total',rows.length],[],['Longitud S/N','No se exige longitud fija: no se recibió especificación oficial para V2s/T5940 ni V2 PRO/T5921.'],['Umbral de revisión','25 caracteres solo genera alerta REVISAR; no es criterio de rechazo.']]);sum.getColumn(1).width=28;sum.getColumn(2).width=100;await prisma.auditLog.create({data:{action:'UPDATE',entityType:'QualityAudit',actorId:u.id,details:{total:rows.length,correct:rows.filter(x=>x.result==='CORRECTO').length,review:rows.filter(x=>x.result==='REVISAR').length,incorrect:rows.filter(x=>x.result==='INCORRECTO').length}}});const buf=await w.xlsx.writeBuffer();return new NextResponse(new Uint8Array(buf),{headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':`attachment; filename="auditoria-calidad-${new Date().toISOString().slice(0,10)}.xlsx"`,'Cache-Control':'private, no-store'}});}
+import { NextResponse } from 'next/server';
+import ExcelJS from 'exceljs';
+import { prisma } from '@/lib/prisma';
+import { canExportReports, getCurrentUser } from '@/lib/auth';
+import { loadQualityAudit } from '@/lib/services/quality-audit-query';
+import { auditSummary, filterAuditRows, parseAuditFilters, EXPECTED_SUNMI_SERIAL_LENGTH, type AuditResult } from '@/lib/services/quality-audit';
+
+const colors: Record<AuditResult, { fg: string; bg: string }> = {
+  CORRECTO: { fg:'FF126E4A', bg:'FFEAF8F1' },
+  REVISAR: { fg:'FF89500A', bg:'FFFFF6E7' },
+  INCORRECTO: { fg:'FFB62B42', bg:'FFFFF0F1' },
+};
+function styleHeader(sheet: ExcelJS.Worksheet) {
+  sheet.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};
+  sheet.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF253245'}};
+  sheet.getRow(1).height=24;
+  sheet.views=[{state:'frozen',ySplit:1}];
+  sheet.autoFilter={from:{row:1,column:1},to:{row:1,column:sheet.columnCount}};
+}
+export async function GET(request: Request) {
+  const user=await getCurrentUser();
+  if(!user) return NextResponse.json({error:'No autenticado'},{status:401});
+  if(!canExportReports(user.role)) return NextResponse.json({error:'Sin permisos de auditoría'},{status:403});
+  const all = await loadQualityAudit();
+  const filters=parseAuditFilters(Object.fromEntries(new URL(request.url).searchParams),'all');
+  const rows=filterAuditRows(all,filters);
+  const summary=auditSummary(rows);
+  const workbook=new ExcelJS.Workbook();
+  const sheet=workbook.addWorksheet('Auditoría');
+  sheet.columns=[
+    {header:'Código interno',key:'code',width:36},{header:'Marca',key:'brand',width:14},{header:'Modelo',key:'model',width:22},
+    {header:'S/N completo',key:'serial',width:34},{header:'Longitud S/N',key:'length',width:15},
+    {header:'IMEI 1',key:'imei',width:20},{header:'IMEI 2',key:'imei2',width:20},{header:'Estado',key:'status',width:18},
+    {header:'Ubicación',key:'location',width:24},{header:'Resultado',key:'result',width:16},{header:'Hallazgos',key:'issues',width:64},
+    {header:'Recomendaciones',key:'recommendations',width:64},{header:'Fecha',key:'date',width:22}
+  ];
+  styleHeader(sheet);
+  for(const key of ['code','serial','imei','imei2']) sheet.getColumn(key).numFmt='@';
+  const detail=workbook.addWorksheet('Hallazgos');
+  detail.columns=[
+    {header:'Código interno',key:'code',width:36},{header:'Modelo',key:'model',width:24},{header:'Campo',key:'field',width:18},
+    {header:'Valor registrado',key:'value',width:36},{header:'Resultado',key:'severity',width:16},{header:'Problema',key:'message',width:72},{header:'Recomendación',key:'recommendation',width:72},
+  ];
+  styleHeader(detail);
+  detail.getColumn('value').numFmt='@';
+  detail.getColumn('code').numFmt='@';
+  for(const d of rows){
+    const row=sheet.addRow({code:d.internalCode,brand:d.model.brand,model:d.model.model,serial:d.serialNumber??'',length:d.serialNumber?.length??0,imei:d.imei??'',imei2:d.imei2??'',status:d.status,location:d.currentLocation.name,result:d.result,issues:d.findings.map(f=>f.field+': '+f.message).join('\n'),recommendations:d.findings.map(f=>f.recommendation).join('\n'),date:d.createdAt});
+    row.getCell('issues').alignment={wrapText:true,vertical:'top'};
+    row.getCell('recommendations').alignment={wrapText:true,vertical:'top'};
+    row.height=Math.min(120,Math.max(20,d.findings.length*40));
+    const c=colors[d.result];row.getCell('result').font={bold:true,color:{argb:c.fg}};row.getCell('result').fill={type:'pattern',pattern:'solid',fgColor:{argb:c.bg}};
+    for(const f of d.findings){
+      const value=f.field==='S/N'?d.serialNumber:f.field==='IMEI 1'?d.imei:f.field==='IMEI 2'?d.imei2:d.model.model;
+      const line=detail.addRow({code:d.internalCode,model:d.model.model,field:f.field,value:value??'',severity:f.severity,message:f.message,recommendation:f.recommendation});
+      line.getCell('message').alignment={wrapText:true,vertical:'top'};
+      line.getCell('recommendation').alignment={wrapText:true,vertical:'top'};
+      line.height=48;
+      const tone=colors[f.severity];line.getCell('severity').font={bold:true,color:{argb:tone.fg}};line.getCell('severity').fill={type:'pattern',pattern:'solid',fgColor:{argb:tone.bg}};
+    }
+  }
+  const sum=workbook.addWorksheet('Resumen');
+  sum.addRows([['Resultado','Cantidad'],['CORRECTO',summary.CORRECTO],['REVISAR',summary.REVISAR],['INCORRECTO',summary.INCORRECTO],['Total exportado',summary.total],['Total auditado',all.length],[],['Longitud S/N',`${EXPECTED_SUNMI_SERIAL_LENGTH} caracteres como referencia SUNMI V2s / V2 PRO; divergencias requieren cotejar etiqueta.`],['Conservación','No se truncan ni se modifican identificadores.'],['Filtro resultado',filters.result],['Filtro campo',filters.field||'Todos']]);
+  sum.getColumn(1).width=28;sum.getColumn(2).width=105;
+  await prisma.auditLog.create({data:{action:'UPDATE',entityType:'QualityAudit',actorId:user.id,details:{total:rows.length,correct:summary.CORRECTO,review:summary.REVISAR,incorrect:summary.INCORRECTO,totalAnalyzed:all.length}}});
+  const buffer=await workbook.xlsx.writeBuffer();
+  return new NextResponse(new Uint8Array(buffer),{headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':`attachment; filename="auditoria-calidad-${new Date().toISOString().slice(0,10)}.xlsx"`,'Cache-Control':'private, no-store'}});
+}

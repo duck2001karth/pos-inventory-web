@@ -1,11 +1,22 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { LogOut, Menu, PanelLeftClose, PanelLeftOpen, ScanLine, X } from 'lucide-react';
 import ThemeSwitcher from './theme-switcher';
+import AlertDialog from '@/components/ui/alert-dialog';
 import { isNavigationActive, navigationGroups } from './navigation';
+
+const sidebarKey = 'pos-sidebar-pinned';
+const sidebarEvent = 'pos-sidebar-changed';
+function subscribeSidebar(callback: () => void) {
+  window.addEventListener('storage', callback);
+  window.addEventListener(sidebarEvent, callback);
+  return () => { window.removeEventListener('storage', callback); window.removeEventListener(sidebarEvent, callback); };
+}
+const readSidebar = () => localStorage.getItem(sidebarKey) !== 'no';
+const serverSidebar = () => true;
 
 type SidebarProps = {
   pathname: string;
@@ -35,7 +46,7 @@ function Sidebar({ pathname, expanded, mobile = false, onClose, onTogglePin, pin
                 if (!item.enabled) return <div key={item.href} title={`${item.label} · Próximamente`} aria-disabled="true" className={`${classes} opacity-40`}><Icon size={20} aria-hidden="true" />{expanded && <><span className="min-w-0 flex-1">{item.label}</span><span className="text-[10px]">Pronto</span></>}</div>;
                 return <Link key={item.href} href={item.href} prefetch={false} title={!expanded ? item.label : undefined} aria-label={!expanded ? item.label : undefined} aria-current={active ? 'page' : undefined} onClick={onClose} className={`${classes} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-accent)]`}>
                   {active && <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-[var(--app-accent)]" />}
-                  <Icon size={20} aria-hidden="true" />{expanded && <span className="min-w-0 flex-1 truncate">{item.label}</span>}
+                  <Icon size={20} aria-hidden="true" />{expanded && <span className="min-w-0 flex-1 leading-snug break-words">{item.label}</span>}
                 </Link>;
               })}
             </div>
@@ -43,8 +54,8 @@ function Sidebar({ pathname, expanded, mobile = false, onClose, onTogglePin, pin
         ))}
       </nav>
       <div className="shrink-0 border-t border-[var(--app-border)] p-2">
-        {!mobile && <button type="button" onClick={onTogglePin} aria-label={pinned ? 'Desfijar menú' : 'Fijar menú abierto'} title={pinned ? 'Desfijar menú' : 'Fijar menú abierto'} className={`flex min-h-11 w-full items-center rounded-xl text-sm text-[var(--app-muted)] hover:bg-[var(--app-hover)] ${expanded ? 'gap-3 px-3' : 'justify-center'}`}>
-          {pinned ? <PanelLeftClose size={19}/> : <PanelLeftOpen size={19}/>} {expanded && <span>{pinned ? 'Menú automático' : 'Fijar menú abierto'}</span>}
+        {!mobile && <button type="button" onClick={onTogglePin} aria-label={pinned ? 'Contraer menú' : 'Expandir menú'} title={pinned ? 'Contraer menú' : 'Expandir menú'} className={`flex min-h-11 w-full items-center rounded-xl text-sm text-[var(--app-muted)] hover:bg-[var(--app-hover)] ${expanded ? 'gap-3 px-3' : 'justify-center'}`}>
+          {pinned ? <PanelLeftClose size={19}/> : <PanelLeftOpen size={19}/>} {expanded && <span>{pinned ? 'Contraer menú' : 'Expandir menú'}</span>}
         </button>}
         {mobile && <button type="button" onClick={onClose} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm"><X size={19}/> Cerrar menú</button>}
         {expanded && <p className="px-3 pb-1 pt-2 text-[10px] text-[var(--app-muted)]">POS Control · Gestión de equipos</p>}
@@ -56,17 +67,15 @@ function Sidebar({ pathname, expanded, mobile = false, onClose, onTogglePin, pin
 export default function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [pinned, setPinned] = useState(false);
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
+  const [mobilePath, setMobilePath] = useState<string | null>(null);
+  const mobileOpen = mobilePath === pathname;
+  const pinned = useSyncExternalStore(subscribeSidebar, readSidebar, serverSidebar);
+  const [confirmLogout, setConfirmLogout] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState('');
   const panelRef = useRef<HTMLElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => { setPinned(localStorage.getItem('pos-sidebar-pinned') === 'yes'); }, []);
-  useEffect(() => { setMobileOpen(false); setHovered(false); }, [pathname]);
   useEffect(() => {
     if (!mobileOpen) return;
     const oldOverflow = document.body.style.overflow;
@@ -74,7 +83,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     document.body.style.overflow = 'hidden';
     panelRef.current?.querySelector<HTMLElement>('a,button')?.focus();
     const handle = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileOpen(false);
+      if (e.key === 'Escape') setMobilePath(null);
       if (e.key !== 'Tab') return;
       const items = panelRef.current?.querySelectorAll<HTMLElement>('a[href],button:not(:disabled)');
       if (!items?.length) return;
@@ -87,7 +96,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
   }, [mobileOpen]);
 
   function togglePin() {
-    setPinned(old => { const next = !old; localStorage.setItem('pos-sidebar-pinned', next ? 'yes' : 'no'); return next; });
+    localStorage.setItem(sidebarKey, pinned ? 'no' : 'yes');
+    window.dispatchEvent(new Event(sidebarEvent));
   }
   async function logout() {
     if (loggingOut) return;
@@ -95,35 +105,34 @@ export default function AppShell({ children }: { children: ReactNode }) {
     try {
       const res = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
       if (!res.ok) throw new Error('No se pudo cerrar sesión.');
-      setMobileOpen(false); router.replace('/login'); router.refresh();
+      setConfirmLogout(false); setMobilePath(null); router.replace('/login'); router.refresh();
     } catch (err) { setLogoutError(err instanceof Error ? err.message : 'Error de conexión.'); }
     finally { setLoggingOut(false); }
   }
 
   if (pathname === '/login') return <>{children}</>;
-  const expanded = pinned || hovered || focused;
+  const expanded = pinned;
   const activeLabel = navigationGroups.flatMap(group => group.items).find(item => isNavigationActive(pathname, item.href))?.label ?? 'POS Control';
 
   return <div className="min-h-screen bg-[var(--app-bg)] text-[var(--app-fg)]">
-    <aside aria-label="Menú principal" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
-      onFocusCapture={() => setFocused(true)} onBlurCapture={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false); }}
+    <aside aria-label="Menú principal"
       className={`fixed inset-y-0 left-0 z-40 hidden overflow-hidden border-r border-[var(--app-border)] shadow-[4px_0_24px_rgba(0,0,0,.025)] transition-[width] duration-200 lg:block ${expanded ? 'w-[252px]' : 'w-[72px]'}`}>
-      <Sidebar pathname={pathname} expanded={expanded} pinned={pinned} onClose={() => { setHovered(false); setFocused(false); }} onTogglePin={togglePin}/>
+      <Sidebar pathname={pathname} expanded={expanded} pinned={pinned} onClose={() => {}} onTogglePin={togglePin}/>
     </aside>
     {mobileOpen && <div className="fixed inset-0 z-50 lg:hidden">
-      <button type="button" tabIndex={-1} aria-label="Cerrar menú" className="absolute inset-0 bg-black/45" onClick={() => setMobileOpen(false)}/>
+      <button type="button" tabIndex={-1} aria-label="Cerrar menú" className="absolute inset-0 bg-black/45" onClick={() => setMobilePath(null)}/>
       <aside ref={panelRef} aria-label="Menú móvil" className="absolute inset-y-0 left-0 w-[min(86vw,300px)] shadow-2xl">
-        <Sidebar pathname={pathname} expanded mobile pinned={pinned} onTogglePin={togglePin} onClose={() => setMobileOpen(false)}/>
+        <Sidebar pathname={pathname} expanded mobile pinned={pinned} onTogglePin={togglePin} onClose={() => setMobilePath(null)}/>
       </aside>
     </div>}
     <div className={`min-w-0 transition-[padding-left] duration-200 ${pinned ? 'lg:pl-[252px]' : 'lg:pl-[72px]'}`}>
       <header className="sticky top-0 z-30 flex h-[68px] items-center gap-3 border-b border-[var(--app-border)] bg-[var(--app-surface)] px-4 md:px-6">
-        <button ref={launcherRef} type="button" onClick={() => setMobileOpen(true)} aria-label="Abrir menú" aria-expanded={mobileOpen} className="app-icon-button lg:hidden"><Menu size={20}/></button>
+        <button ref={launcherRef} type="button" onClick={() => setMobilePath(pathname)} aria-label="Abrir menú" aria-expanded={mobileOpen} className="app-icon-button lg:hidden"><Menu size={20}/></button>
         <div className="min-w-0 flex-1"><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[var(--app-muted)]">POS Control</p><p className="truncate text-sm font-semibold">{activeLabel}</p></div>
         <ThemeSwitcher />
-        <button type="button" title="Cerrar sesión" aria-label="Cerrar sesión" disabled={loggingOut} onClick={() => void logout()} className="app-icon-button hover:!text-red-500 disabled:opacity-40"><LogOut size={19}/></button>
+        <button type="button" title="Cerrar sesión" aria-label="Cerrar sesión" disabled={loggingOut} onClick={() => { setLogoutError(''); setConfirmLogout(true); }} className="app-icon-button hover:!text-red-500 disabled:opacity-40"><LogOut size={19}/></button>
       </header>
-      {logoutError && <div role="alert" className="mx-4 mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{logoutError}</div>}
+      <AlertDialog open={confirmLogout} title="¿Cerrar sesión?" description="Tendrás que iniciar sesión nuevamente para acceder al inventario." confirmText="Cerrar sesión" tone="info" loading={loggingOut} error={logoutError} onCancel={() => setConfirmLogout(false)} onConfirm={() => void logout()} />
       <div className="min-w-0">{children}</div>
     </div>
   </div>;

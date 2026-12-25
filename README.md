@@ -1,3 +1,9 @@
+# POS Control — inventario de dispositivos
+
+Para ejecutar la versión de prueba con PostgreSQL local en Windows, sigue [PRUEBA-LOCAL.md](PRUEBA-LOCAL.md).
+
+El modo local bloquea las URLs remotas y mantiene separadas las credenciales. El archivo .env.example es una plantilla sin secretos.
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started

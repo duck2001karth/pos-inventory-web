@@ -20,7 +20,7 @@ export default function OcrReadStatus({ data, issues = {} }: { data: SunmiLabelD
   const conflicts = Object.entries(issues).filter(([,message]) => Boolean(message));
   const complete = problems.length === 0 && conflicts.length === 0;
   const contradictory = conflicts.length > 0;
-  return <div role="status" className={`rounded-xl border p-4 ${contradictory ? 'border-red-200 bg-red-50 text-red-900' : complete ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
+  return <div role="status" className={`app-feedback p-4 ${contradictory ? 'app-feedback-danger' : complete ? 'app-feedback-success' : 'app-feedback-warning'}`}>
     <p className="flex items-center gap-2 font-semibold">{contradictory ? <ShieldAlert size={20}/> : complete ? <CheckCircle2 size={20}/> : <AlertTriangle size={20}/>} {contradictory ? 'Lecturas contradictorias: revisar' : complete ? 'Campos requeridos completos' : 'Lectura incompleta: revisar'}</p>
     {complete ? <p className="mt-1 text-sm">Los datos pasan las reglas automáticas. Compáralos con la etiqueta antes de confirmar.</p> : <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{problems.map(x => <li key={x}>{x}</li>)}{conflicts.map(([field,message]) => <li key={field}>{field}: {message}</li>)}</ul>}
     <p className="mt-2 text-xs">Estas comprobaciones no prueban la exactitud fotográfica del OCR; exige revisión visual.</p>

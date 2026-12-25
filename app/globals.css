@@ -6,17 +6,20 @@
   --app-bg: #f6f7fb;
   --app-surface: #ffffff;
   --app-fg: #202b3c;
-  --app-muted: #68758a;
+  --app-muted: #626f82;
   --app-border: #e4e8ef;
   --app-hover: #f1f3f7;
-  --app-accent: #e94c62;
-  --app-accent-hover: #d83d54;
+  --app-inset: #f8fafc;
+  --app-accent: #ba304b;
+  --app-accent-hover: #a42840;
   --app-accent-soft: #fff0f2;
-  --app-success: #16865b;
+  --app-accent-contrast: #ffffff;
+  --app-danger-contrast: #ffffff;
+  --app-success: #126e4a;
   --app-success-soft: #eaf8f1;
-  --app-warning: #a96812;
+  --app-warning: #89500a;
   --app-warning-soft: #fff6e7;
-  --app-danger: #c9364c;
+  --app-danger: #b62b42;
   --app-danger-soft: #fff0f1;
   --app-sidebar: #ffffff;
   --app-sidebar-fg: #354159;
@@ -32,9 +35,12 @@
   --app-muted: #a1aec2;
   --app-border: #303d4f;
   --app-hover: #253245;
+  --app-inset: #151e2b;
   --app-accent: #ff7888;
   --app-accent-hover: #ed6276;
   --app-accent-soft: #402934;
+  --app-accent-contrast: #231017;
+  --app-danger-contrast: #231017;
   --app-success: #62d3a0;
   --app-success-soft: #18392f;
   --app-warning: #f2c16e;
@@ -149,11 +155,11 @@ input, select, textarea { min-width: 0; max-width: 100%; }
   text-align: center;
   transition: background .15s ease, box-shadow .15s ease;
 }
-.app-primary { border: 1px solid transparent; background: var(--app-accent); color: #fff; }
+.app-primary { border: 1px solid transparent; background: var(--app-accent); color: var(--app-accent-contrast); }
 .app-primary:hover { background: var(--app-accent-hover); }
 .app-secondary { border: 1px solid var(--app-border); background: var(--app-surface); color: var(--app-fg); }
 .app-secondary:hover { background: var(--app-hover); }
-.app-danger { border: 1px solid transparent; background: var(--app-danger); color: #fff; }
+.app-danger { border: 1px solid transparent; background: var(--app-danger); color: var(--app-danger-contrast); }
 .app-danger:hover { filter: brightness(.94); }
 
 .app-table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--app-border); border-radius: 13px; }
@@ -200,3 +206,80 @@ input, select, textarea { min-width: 0; max-width: 100%; }
     animation-iteration-count: 1 !important;
   }
 }
+
+/* Icon inputs occupy their own grid column: padding utilities cannot overlap text. */
+.app-search-field {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 46px;
+  padding-inline: 13px;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  background: var(--app-surface);
+  color: var(--app-muted);
+}
+.app-search-field:focus-within {
+  border-color: var(--app-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-accent) 15%, transparent);
+}
+.app-search-field input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 0;
+  border: 0 !important;
+  outline: none;
+  background: transparent;
+  color: var(--app-fg);
+  font-size: 14px;
+}
+.app-search-field input::placeholder { color: var(--app-muted); }
+.app-field-with-right-icon { padding-right: 3.5rem !important; }
+
+.app-alert-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(calc(100% - 2rem), 28rem);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  border: 1px solid var(--app-border);
+  border-radius: 20px;
+  background: var(--app-surface);
+  color: var(--app-fg);
+  box-shadow: 0 24px 80px rgba(15, 23, 42, .25);
+}
+.app-alert-dialog::backdrop { background: rgba(15, 23, 42, .58); backdrop-filter: blur(3px); }
+body:has(.app-alert-dialog[open]) { overflow: hidden; }
+.app-primary:disabled, .app-secondary:disabled, .app-danger:disabled { opacity: .55; }
+.app-panel { box-shadow: 0 2px 8px rgba(18, 29, 51, .04); }
+.app-primary, .app-secondary, .app-danger { overflow-wrap: anywhere; }
+
+/* Superficies del escáner: estos colores se adaptan a ambos temas. */
+.app-ocr-panel {
+  min-width: 0;
+  border: 1px solid var(--app-border);
+  border-radius: 16px;
+  background: var(--app-inset);
+  color: var(--app-fg);
+}
+.app-outline-accent {
+  display: inline-flex;
+  min-height: 44px;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--app-accent);
+  border-radius: 11px;
+  padding: 10px 16px;
+  font-weight: 650;
+  color: var(--app-accent);
+  background: var(--app-surface);
+  text-align: center;
+  transition: background .15s ease;
+}
+.app-outline-accent:hover:not(:disabled) { background: var(--app-accent-soft); }
+.app-outline-accent:disabled { opacity: .55; }

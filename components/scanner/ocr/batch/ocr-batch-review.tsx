@@ -132,12 +132,12 @@ export default function OcrBatchReview({
           ))}
 
           {invalid && (
-            <p role="alert" className="rounded-xl bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300">
+            <p role="alert" className="rounded-xl bg-[var(--app-warning-soft)] p-3 text-sm text-[var(--app-warning)]">
               {invalid}
             </p>
           )}
           {!invalid && item.status === 'ready' && (
-            <p className="flex items-center gap-2 rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300">
+            <p className="flex items-center gap-2 rounded-xl bg-[var(--app-success-soft)] p-3 text-sm text-[var(--app-success)]">
               <CheckCircle2 size={18} /> Identificadores disponibles en la última comprobación.
             </p>
           )}
@@ -158,7 +158,7 @@ export default function OcrBatchReview({
             </span>
           </label>
           {item.status === 'saved' && (
-            <p className="rounded-xl bg-emerald-500/10 p-3 text-sm font-semibold text-emerald-700">
+            <p className="rounded-xl bg-[var(--app-success-soft)] p-3 text-sm font-semibold text-[var(--app-success)]">
               Registrado: {item.internalCode}
             </p>
           )}

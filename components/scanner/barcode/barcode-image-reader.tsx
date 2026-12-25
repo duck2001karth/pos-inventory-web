@@ -78,7 +78,7 @@ export default function BarcodeImageReader({ onScan }: Props) {
         type="button"
         disabled={busy}
         onClick={() => inputRef.current?.click()}
-        className="flex w-full items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-orange-200 bg-orange-50 px-5 py-5 font-semibold text-orange-800 transition hover:border-orange-400 hover:bg-orange-100 disabled:opacity-50"
+        className="flex w-full items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-[var(--app-border)] bg-[var(--app-inset)] px-5 py-5 font-semibold text-[var(--app-accent)] transition hover:border-[var(--app-accent)] hover:bg-[var(--app-accent-soft)] disabled:opacity-50"
       >
         {busy ? <LoaderCircle size={22} className="animate-spin" /> : <ImagePlus size={22} />}
         {busy ? 'Analizando fotografía…' : 'Seleccionar foto de un código'}

@@ -120,7 +120,7 @@ export default function OcrCamera({ disabled = false, onImage }: Props) {
   }
 
   return <>
-    <button ref={openerRef} type="button" disabled={disabled} onClick={() => void start()} className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--app-accent)] px-4 py-3 text-sm font-semibold text-[var(--app-accent)] disabled:opacity-50 sm:w-auto">
+    <button ref={openerRef} type="button" disabled={disabled} onClick={() => void start()} className="app-outline-accent w-full sm:w-auto">
       <Focus size={18}/> Abrir cámara OCR con zoom
     </button>
     {open && typeof document !== 'undefined' && createPortal(
@@ -144,7 +144,7 @@ export default function OcrCamera({ disabled = false, onImage }: Props) {
           <p className="text-center text-xs text-white/75">Mantén el teléfono vertical y enfoca el texto antes de capturar.</p>
           <div className="flex gap-2">
             <button type="button" onClick={close} className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-white/30 px-3 py-3 text-sm font-semibold"><CameraOff size={18}/>Cerrar</button>
-            <button type="button" disabled={!ready || starting || capturing || disabled} onClick={() => void capture()} className="flex flex-[2] items-center justify-center gap-2 rounded-xl bg-[#e94c62] px-3 py-3 text-sm font-bold text-white disabled:opacity-50"><Camera size={19}/>{capturing ? 'Capturando...' : 'Capturar etiqueta'}</button>
+            <button type="button" disabled={!ready || starting || capturing || disabled} onClick={() => void capture()} className="flex flex-[2] items-center justify-center gap-2 rounded-xl bg-[#ff7888] px-3 py-3 text-sm font-bold text-[#231017] disabled:opacity-50"><Camera size={19}/>{capturing ? 'Capturando...' : 'Capturar etiqueta'}</button>
           </div>
         </footer>
       </div>, document.body,

@@ -55,8 +55,8 @@ export default async function InventoryContent({ searchParams }: Props) {
       <div><p className="text-xs font-bold uppercase tracking-[.18em] text-[var(--app-accent)]">Control de dispositivos</p><h1 className="mt-2 text-2xl font-extrabold tracking-tight md:text-3xl">Inventario de POS</h1><p className="mt-1 text-sm text-[var(--app-muted)]">Consulta tus equipos, encuentra identificadores y filtra observaciones.</p></div>
       {canCreate && <Link href="/inventario/registrar" className="app-primary"><Plus size={18}/> Nuevo dispositivo</Link>}
     </header>
-    <section aria-label="Indicadores del inventario" className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
-      {metrics.map(({ label, icon: Icon, tint }, i) => <div key={label} className="app-panel flex min-w-0 flex-col gap-3 p-4 sm:p-5"><div className="flex items-start justify-between gap-2"><p className="text-xs font-medium text-[var(--app-muted)] sm:text-sm">{label}</p><span className={`rounded-xl p-2 ${tint}`}><Icon size={18}/></span></div><p className="text-2xl font-bold tabular-nums tracking-tight sm:text-3xl">{values[i].toLocaleString('es-BO')}</p></div>)}
+    <section aria-label="Indicadores del inventario" className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 2xl:grid-cols-6">
+      {metrics.map(({ label, icon: Icon, tint }, i) => <div key={label} className="app-panel flex min-w-0 flex-col gap-3 p-4 sm:p-5"><div className="flex items-start justify-between gap-2"><p className="text-xs font-medium text-[var(--app-muted)] sm:text-sm">{label}</p><span className={`shrink-0 rounded-xl p-2 ${tint}`}><Icon size={18}/></span></div><p className="text-2xl font-bold tabular-nums tracking-tight sm:text-3xl">{values[i].toLocaleString('es-BO')}</p></div>)}
     </section>
     <section className="app-panel min-w-0 overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-5 pb-3 sm:px-6"><div><h2 className="text-lg font-bold">Dispositivos registrados</h2><p className="mt-1 text-xs text-[var(--app-muted)]">{matches.toLocaleString('es-BO')} resultados coinciden con tus filtros</p></div>
