@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import AlertDialog from '@/components/ui/alert-dialog';
-import { ArrowLeftRight, Clock3, Copy, LoaderCircle, X, Pencil, Archive } from 'lucide-react';
+import { ArrowLeftRight, Clock3, Copy, LoaderCircle, X, Pencil, Archive, ExternalLink } from 'lucide-react';
 import type { InventoryDevice } from '@/types/inventory';
 import StatusBadge from '@/components/ui/status-badge';
 type Movement = { id: string; type: string; createdAt: string; notes: string | null; actor: { name: string }; fromLocation: { name: string } | null; toLocation: { name: string } | null };
@@ -68,6 +68,7 @@ export default function DeviceDetailModal({ device, canMove = false, canEdit = f
         </section>
       </div>
       <footer className="flex flex-wrap justify-end gap-2 border-t border-[var(--app-border)] p-4">
+        <Link href={'/inventario/'+encodeURIComponent(d.id)} onClick={onClose} className="app-secondary"><ExternalLink size={16}/> Ficha completa</Link>
         {canEdit && <Link href={'/inventario/'+d.id+'/editar'} onClick={onClose} className="app-primary"><Pencil size={16}/> Editar</Link>}
         {canRetire && d.status !== 'RETIRED' && <button type="button" disabled={retiring} onClick={()=>{ setActionError(''); setConfirmRetire(true); }} className="app-secondary !text-[var(--app-danger)] disabled:opacity-50"><Archive size={16}/> {retiring?'Retirando…':'Retirar'}</button>}
 

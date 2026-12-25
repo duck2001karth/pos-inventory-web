@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { AlertTriangle, CheckCircle2, Info } from 'lucide-react';
 import Button from './button';
 
@@ -14,13 +14,15 @@ type AlertDialogProps = {
   loading?: boolean;
   error?: string;
   tone?: 'warning' | 'info' | 'success';
+  children?: ReactNode;
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 };
 
 export default function AlertDialog({
   open, title, description, confirmText = 'Confirmar', cancelText = 'Cancelar',
-  destructive = false, loading = false, error, tone = 'warning', onConfirm, onCancel,
+  destructive = false, loading = false, error, tone = 'warning', children, confirmDisabled, onConfirm, onCancel,
 }: AlertDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -64,11 +66,12 @@ export default function AlertDialog({
           <h2 id={titleId} className="break-words text-xl font-bold leading-tight tracking-tight">{title}</h2>
           <p id={descriptionId} className="mt-2 whitespace-pre-line break-words text-sm leading-6 text-[var(--app-muted)]">{description}</p>
         </div>
+        {children}
         {error && <p role="alert" className="app-feedback app-feedback-danger">{error}</p>}
       </div>
       <div className="flex flex-col-reverse gap-2 border-t border-[var(--app-border)] p-4 sm:flex-row sm:justify-end sm:px-6">
         <Button ref={cancelRef} variant="secondary" disabled={loading} onClick={onCancel} className="w-full sm:w-auto">{cancelText}</Button>
-        <Button variant={destructive ? 'danger' : 'primary'} isLoading={loading} onClick={onConfirm} className="w-full sm:w-auto">{confirmText}</Button>
+        <Button variant={destructive ? 'danger' : 'primary'} isLoading={loading} disabled={confirmDisabled} onClick={onConfirm} className="w-full sm:w-auto">{confirmText}</Button>
       </div>
     </dialog>
   );
