@@ -25,6 +25,7 @@ export async function POST(request: Request) {
       await compare(parsed.data.password, user.passwordHash));
     if (!valid || !user) return fail('Credenciales incorrectas', 401);
     const token = await createSession(user.id);
+    await prisma.auditLog.create({data:{action:'LOGIN',entityType:'UserSession',entityId:user.id,actorId:user.id,details:{name:user.name,role:user.role}}});
     const result = NextResponse.json({ success: true, user: { id: user.id, name: user.name, role: user.role } }, { headers: { 'Cache-Control': 'no-store' } });
     result.cookies.set(SESSION_COOKIE, token, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict', path: '/', maxAge: 60 * 60 * 8 });
     return result;

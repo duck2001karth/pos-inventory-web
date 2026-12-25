@@ -283,3 +283,10 @@ body:has(.app-alert-dialog[open]) { overflow: hidden; }
 }
 .app-outline-accent:hover:not(:disabled) { background: var(--app-accent-soft); }
 .app-outline-accent:disabled { opacity: .55; }
+
+/* Desktop sidebar pin and mobile drawer are separate controls. */
+.app-desktop-menu { display: none !important; }
+@media (min-width: 1024px) {
+  .app-desktop-menu { display: inline-flex !important; }
+  .app-mobile-menu { display: none !important; }
+}

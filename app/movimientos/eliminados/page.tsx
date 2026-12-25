@@ -37,7 +37,7 @@ async function Content({searchParams}: Props) {
   const pages = Math.max(1,Math.ceil(total/10));
   const page = Math.min(pages, Number.isSafeInteger(n)&&n>0?n:1);
   const records = await prisma.auditLog.findMany({where, orderBy:[{createdAt:'desc'},{id:'desc'}],skip:(page-1)*10,take:10,include:{actor:{select:{name:true}}}});
-  return <main className="mx-auto max-w-5xl space-y-5 px-4 py-6 sm:px-6">
+  return <main className="w-full min-w-0 space-y-5 px-4 py-6 sm:px-6">
     <Link href="/movimientos" className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--app-accent)]"><ArrowLeft size={17}/> Volver a movimientos</Link>
     <header><h1 className="flex items-center gap-2 text-2xl font-bold sm:text-3xl"><Archive className="shrink-0 text-[var(--app-accent)]"/> POS eliminados</h1><p className="mt-2 text-sm text-[var(--app-muted)]">Respaldo de las fichas y movimientos eliminados. Solo lectura; no permite restauración automática.</p></header>
     {params.deleted==='1'&&<p role="status" className="app-feedback app-feedback-success flex items-center gap-2"><CheckCircle2 size={18}/> POS eliminado. El historial quedó respaldado en auditoría.</p>}

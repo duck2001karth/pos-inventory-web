@@ -35,8 +35,8 @@ export async function PATCH(request:Request,{params}:{params:Promise<{id:string}
         ...(ending?{openKey:null,status:input.action==='close'?'CLOSED':'CANCELLED',closedAt:new Date(),closedById:user.id,closedByName:user.name,closingNotes:input.notes||null,...(changes?{changes}:{})}:{}),
       }});
       if(updated.count!==1)throw Object.assign(new Error('Concurrent count'),{code:'P2034'});
-      if(ending||input.action==='remove')await tx.auditLog.create({data:{action:'UPDATE',entityType:'PhysicalCount',entityId:id,actorId:user.id,details:{
-        action:input.action,...(input.action==='remove'?{removedKey:input.key,removedReading:removed??null}:{notes:input.notes||null,expected:summary.expected,verified:summary.verified,missing:summary.missing,extra:summary.extra,unknown:summary.unknown,ambiguous:summary.ambiguous,stockChanges:changes?.length??0}),
+      if(ending||input.action==='remove'||input.action==='scan')await tx.auditLog.create({data:{action:'UPDATE',entityType:'PhysicalCount',entityId:id,actorId:user.id,details:{
+        action:input.action,...(input.action==='remove'?{removedKey:input.key,removedReading:removed??null}:input.action==='scan'?{readings:results,verified:summary.verified,exceptionCount:summary.extra+summary.unknown+summary.ambiguous}:{notes:input.notes||null,expected:summary.expected,verified:summary.verified,missing:summary.missing,extra:summary.extra,unknown:summary.unknown,ambiguous:summary.ambiguous,stockChanges:changes?.length??0}),
       }}});
       return {kind:'ok' as const,readings,revision:record.revision+1,results,ended:ending};
     },{isolationLevel:'Serializable',timeout:25000,maxWait:5000});

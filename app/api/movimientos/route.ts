@@ -17,11 +17,11 @@ export async function POST(request: Request) {
   const { deviceId, toLocationId, reference, notes } = parsed.data;
   try {
     const result = await prisma.$transaction(async tx => {
-      const device = await tx.device.findUnique({ where: { id: deviceId }, select: { id: true, status: true, currentLocationId: true, internalCode: true, updatedAt: true } });
+      const device = await tx.device.findUnique({ where: { id: deviceId }, select: { id: true, status: true, currentLocationId: true, internalCode: true, serialNumber:true, currentLocation:{select:{name:true}}, updatedAt: true } });
       if (!device) return { status: 'not_found' as const };
       const issue = transferIssue(device, parsed.data);
       if (issue) return { status: 'invalid' as const, issue };
-      const destination = await tx.location.findFirst({ where: { id: toLocationId, isActive: true }, select: { id: true, code: true } });
+      const destination = await tx.location.findFirst({ where: { id: toLocationId, isActive: true }, select: { id: true, code: true, name:true } });
       if (!destination) return { status: 'invalid_location' as const };
       // Cambio condicional: si otro proceso movió el equipo, abortamos sin crear registros.
       const updated = await tx.device.updateMany({
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
       }, select: { id: true, createdAt: true } });
       await tx.auditLog.create({ data: {
         action: 'INVENTORY_MOVEMENT', entityType: 'Device', entityId: deviceId, actorId: user.id,
-        details: { movementId: movement.id, type: 'TRANSFER', fromLocationId: device.currentLocationId, toLocationId, reference: reference || null },
+        details: { movementId: movement.id, type: 'TRANSFER', fromLocationId: device.currentLocationId, toLocationId, reference: reference || null, notes: notes || null, internalCode:device.internalCode, serialNumber:device.serialNumber, before:{currentLocationId:device.currentLocationId,location:device.currentLocation?.name??null},after:{currentLocationId:destination.id,location:destination.name} },
       } });
       return { status: 'ok' as const, movement, internalCode: device.internalCode };
     }, { isolationLevel: 'Serializable', maxWait: 5000, timeout: 20000 });

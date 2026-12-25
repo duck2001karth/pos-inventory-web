@@ -1,0 +1,23 @@
+.qr-print-root { background: var(--app-bg); color: var(--app-fg); min-height: 100vh; }
+.qr-print-sheet { display: flex; flex-wrap: wrap; gap: 2mm; align-items:flex-start; align-content:flex-start; }
+.qr-label { flex: 0 0 auto; display:grid; align-items:center; box-sizing:border-box; background:#fff; color:#000; border:1px solid #b9b9b9; break-inside:avoid; page-break-inside:avoid; overflow:hidden; }
+.qr-size-50x30 .qr-label { width:50mm;height:30mm;padding:1.5mm;grid-template-columns:21mm minmax(0,1fr);gap:1mm; }
+.qr-size-70x40 .qr-label { width:70mm;height:40mm;padding:2mm;grid-template-columns:29mm minmax(0,1fr);gap:1.5mm; }
+.qr-label svg { display:block;width:100%;height:auto;background:#fff; }
+.qr-label-text { min-width:0;line-height:1.18;overflow-wrap:anywhere; }
+.qr-label-brand { font-size:9pt;font-weight:800;margin-bottom:1mm; }
+.qr-label-model { font-size:7pt; }
+.qr-label-serial { font-size:8pt;font-weight:700;margin-top:.8mm; }
+.qr-label-code { font-family:monospace;font-size:6pt;margin-top:1mm;word-break:break-all; }
+.qr-size-70x40 .qr-label-brand {font-size:11pt}
+.qr-size-70x40 .qr-label-model {font-size:9pt}
+.qr-size-70x40 .qr-label-serial {font-size:10pt}
+.qr-size-70x40 .qr-label-code {font-size:7pt}
+@media print {
+  @page { size:A4; margin:8mm; }
+  html,body {color-scheme:light!important;background:#fff!important;color:#000!important;}
+  .qr-print-root { padding:0!important;margin:0!important;background:#fff!important;min-height:0!important; }
+  .qr-print-controls {display:none!important;}
+  .qr-print-sheet {margin:0!important;display:flex!important;gap:2mm;align-items:flex-start;}
+  .qr-label {print-color-adjust:exact;-webkit-print-color-adjust:exact;break-inside:avoid;}
+}

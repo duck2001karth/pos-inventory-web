@@ -56,6 +56,7 @@ model User {
 
   movements InventoryMovement[]
   auditLogs AuditLog[]
+  notificationReads NotificationRead[]
 
   @@index([role, isActive])
 }
@@ -155,6 +156,8 @@ model AuditLog {
 
   @@index([entityType, entityId, createdAt])
   @@index([actorId, createdAt])
+  @@index([createdAt])
+  @@index([action, createdAt])
 }
 
 enum PhysicalCountStatus {
@@ -189,4 +192,13 @@ model PhysicalCount {
 
   @@index([locationId, createdAt])
   @@index([status, createdAt])
+}
+
+model NotificationRead {
+  userId String
+  key String
+  readAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([userId, key])
+  @@index([readAt])
 }

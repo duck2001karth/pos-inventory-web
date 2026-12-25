@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft, ArrowLeftRight, CalendarDays, History, MapPin, Pencil, Smartphone, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, CalendarDays, History, MapPin, Pencil, Smartphone, ShieldCheck, QrCode } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
 import { requireUser, canManageDevices, canMoveDevices, canRetireDevices } from '@/lib/auth';
@@ -35,7 +35,7 @@ export default async function DeviceDetail({ id }: { id: string }) {
     { label: 'Registrado', value: formatDate(device.createdAt) },
     { label: 'Última actualización', value: formatDate(device.updatedAt) },
   ];
-  return <main className="mx-auto w-full max-w-6xl space-y-5 px-4 py-6 pb-12 sm:px-6">
+  return <main className="w-full min-w-0 space-y-5 px-4 py-6 pb-12 sm:px-6">
     <Link href="/inventario" className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--app-accent)]"><ArrowLeft size={17}/> Volver al inventario</Link>
     <header className="app-panel space-y-5 p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4"><div className="flex min-w-0 flex-1 items-start gap-3"><div className="shrink-0 rounded-2xl bg-[var(--app-accent-soft)] p-3 text-[var(--app-accent)]"><Smartphone size={26}/></div><div className="min-w-0"><p className="text-sm text-[var(--app-muted)]">Ficha del dispositivo</p><h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{device.model.brand} {device.model.model}</h1><p className="mt-1 break-all font-mono text-sm text-[var(--app-muted)]">{device.serialNumber || 'Sin número de serie'}</p></div></div><StatusBadge status={device.status}/></div>
@@ -46,6 +46,7 @@ export default async function DeviceDetail({ id }: { id: string }) {
       </div>
       {device.status==='ASSIGNED'&&<div className="rounded-xl border border-[var(--app-border)] p-4 text-sm"><p className="font-semibold">Asignación activa · {device.assignedTo??'Registro anterior sin responsable'}</p><p className="text-xs text-[var(--app-muted)]">{device.assignedAt?formatDate(device.assignedAt):'Fecha no registrada'} {device.assignmentReference?'· '+device.assignmentReference:''}</p></div>}
       <nav aria-label="Acciones del dispositivo" className="flex flex-wrap gap-2">
+        {user.role!=='VIEWER'&&<Link href={'/etiquetas-qr?deviceId='+encodeURIComponent(id)} className="app-secondary"><QrCode size={17}/> Etiqueta QR</Link>}
         {canManageDevices(user.role) && <Link href={'/inventario/'+id+'/editar'} className="app-secondary"><Pencil size={17}/> Editar ficha</Link>}
         {canMoveDevices(user.role) && device.status === 'IN_STOCK' && <><Link href={'/movimientos/nuevo?deviceId='+encodeURIComponent(id)} className="app-primary"><ArrowLeftRight size={17}/> Transferir</Link><Link href={'/asignaciones?deviceId='+encodeURIComponent(id)} className="app-secondary">Asignar POS</Link></>}
         {canMoveDevices(user.role)&&device.status==='ASSIGNED'&&<Link href={'/asignaciones?modo=devolucion&deviceId='+encodeURIComponent(id)} className="app-primary">Registrar devolución</Link>}
