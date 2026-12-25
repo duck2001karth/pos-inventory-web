@@ -1,7 +1,7 @@
 import ExcelJS from 'exceljs';
 import { NextResponse } from 'next/server';
 
-import { getCurrentUser, canRegisterDevice } from '@/lib/auth';
+import { getCurrentUser, canExportReports } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import {
   assertReportDateRange, getReportOverview,
@@ -27,7 +27,7 @@ const fail = (error: string, status: number) =>
 export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user) return fail('Debes iniciar sesión.', 401);
-  if (!canRegisterDevice(user.role)) return fail('No tienes permisos para exportar reportes.', 403);
+  if (!canExportReports(user.role)) return fail('No tienes permisos para exportar reportes.', 403);
   const url = new URL(request.url);
   const kind = url.searchParams.get('type');
   if (kind !== 'inventory' && kind !== 'movements' && kind !== 'summary') {
@@ -48,7 +48,7 @@ export async function GET(request: Request) {
         where, take: MAX_ROWS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         select: {
           internalCode: true, serialNumber: true, imei: true, imei2: true,
-          notes: true, status: true, createdAt: true,
+          notes: true, status: true, createdAt: true, assignedTo: true, assignedAt: true, assignmentReference: true,
           model: { select: { brand: true, model: true } },
           currentLocation: { select: { code: true, name: true } },
         },
@@ -63,6 +63,9 @@ export async function GET(request: Request) {
         { header: 'IMEI 2', key: 'imei2', width: 23 },
         { header: 'Estado', key: 'status', width: 20 },
         { header: 'Almacén', key: 'warehouse', width: 35 },
+        { header: 'Comercio/responsable asignado', key: 'recipient', width: 36 },
+        { header: 'Referencia de asignación', key: 'assignmentReference', width: 26 },
+        { header: 'Fecha de asignación', key: 'assignedAt', width: 25 },
         { header: 'Observaciones', key: 'notes', width: 54 },
         { header: 'Fecha de ingreso', key: 'date', width: 25 },
       ];
@@ -72,10 +75,11 @@ export async function GET(request: Request) {
         imei: excelSafe(d.imei), imei2: excelSafe(d.imei2),
         status: statuses[d.status] ?? d.status,
         warehouse: excelSafe(`${d.currentLocation.code} - ${d.currentLocation.name}`),
-        notes: excelSafe(d.notes), date: d.createdAt,
+        recipient: excelSafe(d.assignedTo), assignmentReference: excelSafe(d.assignmentReference), assignedAt: d.assignedAt, notes: excelSafe(d.notes), date: d.createdAt,
       });
       for (const key of ['code', 'serial', 'imei', 'imei2']) sh.getColumn(key).numFmt = '@';
       sh.getColumn('date').numFmt = 'dd/mm/yyyy hh:mm';
+      sh.getColumn('assignedAt').numFmt = 'dd/mm/yyyy hh:mm';
       styleWorksheet(sh);
       return workbookResponse(wb, 'reporte-inventario-pos');
     }
@@ -88,7 +92,7 @@ export async function GET(request: Request) {
         where, take: MAX_MOVEMENTS,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         select: {
-          type: true, createdAt: true, reference: true, notes: true,
+          type: true, createdAt: true, reference: true, notes: true, recipient: true, batchId:true,
           previousStatus: true, newStatus: true,
           device: { select: { internalCode: true, serialNumber: true } },
           actor: { select: { name: true } },
@@ -107,6 +111,8 @@ export async function GET(request: Request) {
         { header: 'Estado anterior', key: 'before', width: 22 },
         { header: 'Estado nuevo', key: 'after', width: 22 },
         { header: 'Responsable', key: 'actor', width: 30 },
+        { header: 'Comercio/responsable', key: 'recipient', width: 35 },
+        { header: 'Lote', key: 'batchId', width: 48 },
         { header: 'Referencia', key: 'reference', width: 25 },
         { header: 'Observaciones', key: 'notes', width: 55 },
       ];
@@ -114,10 +120,10 @@ export async function GET(request: Request) {
         date: m.createdAt, type: types[m.type] ?? m.type,
         code: excelSafe(m.device.internalCode), serial: excelSafe(m.device.serialNumber),
         from: excelSafe(m.fromLocation ? `${m.fromLocation.code} - ${m.fromLocation.name}` : ''),
-        to: excelSafe(m.toLocation ? `${m.toLocation.code} - ${m.toLocation.name}` : ''),
+        to: excelSafe(m.toLocation ? `${m.toLocation.code} - ${m.toLocation.name}` : m.recipient),
         before: m.previousStatus ? statuses[m.previousStatus] ?? m.previousStatus : '',
         after: m.newStatus ? statuses[m.newStatus] ?? m.newStatus : '',
-        actor: excelSafe(m.actor.name), reference: excelSafe(m.reference), notes: excelSafe(m.notes),
+        actor: excelSafe(m.actor.name), recipient:excelSafe(m.recipient), batchId:excelSafe(m.batchId), reference: excelSafe(m.reference), notes: excelSafe(m.notes),
       });
       sh.getColumn('date').numFmt = 'dd/mm/yyyy hh:mm';
       for (const key of ['code', 'serial', 'reference']) sh.getColumn(key).numFmt = '@';

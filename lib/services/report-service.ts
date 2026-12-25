@@ -72,6 +72,8 @@ export function reportDeviceWhere(filters: ReportFilters): Prisma.DeviceWhereInp
       { serialNumber: { contains: filters.q, mode: 'insensitive' } },
       { imei: { contains: filters.q } },
       { imei2: { contains: filters.q } },
+      { assignedTo: { contains: filters.q, mode: 'insensitive' } },
+      { assignmentReference: { contains: filters.q, mode: 'insensitive' } },
     ] });
   }
   if (filters.locationId) and.push({ currentLocationId: filters.locationId });
@@ -92,12 +94,17 @@ export function reportMovementWhere(filters: ReportFilters): Prisma.InventoryMov
   if (filters.locationId) and.push({ OR: [
     { fromLocationId: filters.locationId }, { toLocationId: filters.locationId },
   ] });
-  if (filters.modelId || filters.status || filters.observations !== 'all' || filters.q) {
+  if (filters.modelId || filters.status || filters.observations !== 'all') {
     // For movements the device-related filters reflect the CURRENT device record.
     // Location is handled above against movement origin/destination instead.
-    const deviceFilters = { ...filters, locationId: '', from: '', to: '' };
+    const deviceFilters = { ...filters, locationId: '', from: '', to: '', q: '' };
     and.push({ device: { is: reportDeviceWhere(deviceFilters) } });
   }
+  if (filters.q) and.push({ OR: [
+    {device:{is:{OR:[{internalCode:{contains:filters.q,mode:'insensitive'}},{serialNumber:{contains:filters.q,mode:'insensitive'}},{imei:{contains:filters.q}},{imei2:{contains:filters.q}}]}}},
+    {recipient:{contains:filters.q,mode:'insensitive'}},{batchId:{contains:filters.q,mode:'insensitive'}},{reference:{contains:filters.q,mode:'insensitive'}},
+    {actor:{name:{contains:filters.q,mode:'insensitive'}}}, {fromLocation:{name:{contains:filters.q,mode:'insensitive'}}}, {toLocation:{name:{contains:filters.q,mode:'insensitive'} }},
+  ] });
   return and.length ? { AND: and } : {};
 }
 

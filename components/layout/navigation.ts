@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { ArrowLeftRight, Camera, ChartNoAxesCombined, LayoutDashboard, Package, ScanLine, ShieldCheck, Warehouse, ClipboardCheck } from 'lucide-react';
+import { ArrowLeftRight, Camera, ChartNoAxesCombined, LayoutDashboard, Package, ScanLine, ShieldCheck, Warehouse, ClipboardCheck, ListChecks, UsersRound, Boxes } from 'lucide-react';
 
 export type NavigationItem = { label: string; href: string; icon: LucideIcon; enabled: boolean };
 export type NavigationGroup = { title: string; items: NavigationItem[] };
@@ -15,6 +15,9 @@ export const navigationGroups: NavigationGroup[] = [
     { label: 'Registrar POS', href: '/inventario/registrar', icon: Camera, enabled: true },
     { label: 'Lector QR / Barras', href: '/inventario/escaner', icon: ScanLine, enabled: true },
     { label: 'Movimientos', href: '/movimientos', icon: ArrowLeftRight, enabled: true },
+    { label: 'Transferencias masivas', href: '/transferencias-masivas', icon: Boxes, enabled: true },
+    { label: 'Inventario físico', href: '/inventario-fisico', icon: ListChecks, enabled: true },
+    { label: 'Asignaciones y devoluciones', href: '/asignaciones', icon: UsersRound, enabled: true },
   ] },
   { title: 'Administración', items: [
     { label: 'Almacenes', href: '/almacenes', icon: Warehouse, enabled: true },

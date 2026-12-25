@@ -70,8 +70,10 @@ export default function DeviceDetailModal({ device, canMove = false, canEdit = f
       <footer className="flex flex-wrap justify-end gap-2 border-t border-[var(--app-border)] p-4">
         <Link href={'/inventario/'+encodeURIComponent(d.id)} onClick={onClose} className="app-secondary"><ExternalLink size={16}/> Ficha completa</Link>
         {canEdit && <Link href={'/inventario/'+d.id+'/editar'} onClick={onClose} className="app-primary"><Pencil size={16}/> Editar</Link>}
-        {canRetire && d.status !== 'RETIRED' && <button type="button" disabled={retiring} onClick={()=>{ setActionError(''); setConfirmRetire(true); }} className="app-secondary !text-[var(--app-danger)] disabled:opacity-50"><Archive size={16}/> {retiring?'Retirando…':'Retirar'}</button>}
+        {canRetire && d.status !== 'RETIRED' && d.status !== 'ASSIGNED' && <button type="button" disabled={retiring} onClick={()=>{ setActionError(''); setConfirmRetire(true); }} className="app-secondary !text-[var(--app-danger)] disabled:opacity-50"><Archive size={16}/> {retiring?'Retirando…':'Retirar'}</button>}
 
+        {canMove && d.status==='ASSIGNED'&&<Link href={'/asignaciones?modo=devolucion&deviceId='+encodeURIComponent(d.id)} onClick={onClose} className="app-secondary">Devolver</Link>}
+        {canMove&&d.status==='IN_STOCK'&&<Link href={'/asignaciones?deviceId='+encodeURIComponent(d.id)} onClick={onClose} className="app-secondary">Asignar</Link>}
         {canMove && d.status === 'IN_STOCK' && <Link href={`/movimientos/nuevo?deviceId=${encodeURIComponent(d.id)}`} onClick={onClose} className="app-primary"><ArrowLeftRight size={17}/> Transferir</Link>}
         <button type="button" onClick={onClose} className="rounded-xl border border-[var(--app-border)] px-4 py-2.5 text-sm font-semibold">Cerrar</button>
       </footer>

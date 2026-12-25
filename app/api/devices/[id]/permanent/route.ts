@@ -33,7 +33,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
       await tx.auditLog.create({ data: {
         action: 'DELETE', entityType: 'DeviceDeletion', entityId: id, actorId: user.id,
         details: { strategy: 'permanent-with-archive', reason: input.data.reason,
-          device: { ...device, createdAt: device.createdAt.toISOString(), updatedAt: device.updatedAt.toISOString() },
+          device: { ...device, assignedAt: device.assignedAt?.toISOString()??null, createdAt: device.createdAt.toISOString(), updatedAt: device.updatedAt.toISOString() },
           movements: movements.map(m => ({ ...m, createdAt: m.createdAt.toISOString() })),
           movementCount: movements.length },
       } });

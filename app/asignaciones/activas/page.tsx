@@ -1,0 +1,17 @@
+import { Suspense } from 'react';
+import Link from 'next/link';
+import { requireUser, canMoveDevices,canExportReports } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
+import { searchIdentifierWhere } from '@/lib/services/stock-operation-query';
+import PageLoading from '@/components/ui/page-loading';
+const date=(d:Date)=>new Intl.DateTimeFormat('es-BO',{dateStyle:'medium',timeStyle:'short',timeZone:'America/La_Paz'}).format(d);
+type Props={searchParams:Promise<{q?:string;page?:string}>};
+async function Content({searchParams}:Props){
+  const user=await requireUser(),p=await searchParams;
+  const q=typeof p.q==='string'?p.q.trim().slice(0,100):'',where={status:'ASSIGNED' as const,...(q?searchIdentifierWhere(q):{})};
+  const total=await prisma.device.count({where}),pages=Math.max(1,Math.ceil(total/30)),n=Number(p.page??1),page=Math.min(pages,Number.isSafeInteger(n)&&n>0?n:1);
+  const rows=await prisma.device.findMany({where,orderBy:[{assignedAt:'desc'},{id:'desc'}],take:30,skip:(page-1)*30,select:{id:true,serialNumber:true,internalCode:true,assignedTo:true,assignmentReference:true,assignedAt:true,currentLocation:{select:{name:true}},model:{select:{model:true}}}});
+  const url=(v:number)=>'?'+new URLSearchParams({q,page:String(v)});
+  return <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6"><Link href="/asignaciones" className="text-sm font-semibold text-[var(--app-accent)]">← Volver a asignaciones</Link><div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-3xl font-bold">Asignaciones activas</h1>{canExportReports(user.role)&&<a href={'/api/reports/export?'+new URLSearchParams({type:'inventory',status:'ASSIGNED',q})} className="app-secondary">Exportar Excel</a>}</div><form className="flex flex-wrap gap-2" action="/asignaciones/activas"><input name="q" defaultValue={q} maxLength={100} aria-label="Buscar asignación" className="app-field min-w-0 flex-1" placeholder="Comercio, referencia, S/N o IMEI"/><button className="app-primary">Buscar</button></form><section className="app-panel divide-y divide-[var(--app-border)]"><p className="p-4 text-sm text-[var(--app-muted)]">{total} POS asignados</p>{!rows.length&&<p className="p-5">No se encontraron asignaciones.</p>}{rows.map(d=><article key={d.id} className="flex flex-wrap items-center gap-3 p-4"><div className="min-w-0 flex-1 basis-48"><Link href={'/inventario/'+d.id} className="break-all font-semibold text-[var(--app-accent)]">{d.serialNumber??d.internalCode}</Link><p className="text-xs text-[var(--app-muted)]">{d.model.model} · {d.currentLocation.name}</p></div><div className="min-w-0 flex-1 basis-48"><p className="break-words text-sm font-semibold">{d.assignedTo??'Asignación anterior sin responsable'}</p><p className="text-xs text-[var(--app-muted)]">{d.assignedAt?date(d.assignedAt):'Fecha no registrada'} {d.assignmentReference?'· '+d.assignmentReference:''}</p></div>{canMoveDevices(user.role)&&<Link href={'/asignaciones?modo=devolucion&deviceId='+encodeURIComponent(d.id)} className="app-secondary">Devolver</Link>}</article>)}</section><div className="flex justify-between gap-2 text-sm"><span>Página {page} de {pages}</span><div className="flex gap-2">{page>1&&<Link href={url(page-1)} className="app-secondary">Anterior</Link>}{page<pages&&<Link href={url(page+1)} className="app-secondary">Siguiente</Link>}</div></div></main>;
+}
+export default function Page(props:Props){return <Suspense fallback={<PageLoading label="Cargando asignaciones..."/>}><Content {...props}/></Suspense>;}

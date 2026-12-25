@@ -101,6 +101,9 @@ model Device {
   modelId           String
   currentLocationId String
   notes             String?
+  assignedTo        String?
+  assignmentReference String?
+  assignedAt        DateTime?
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
 
@@ -124,6 +127,8 @@ model InventoryMovement {
   actorId        String
   reference      String?
   notes          String?
+  recipient      String?
+  batchId        String?
   createdAt      DateTime      @default(now())
 
   device       Device    @relation(fields: [deviceId], references: [id], onDelete: Restrict)
@@ -134,6 +139,7 @@ model InventoryMovement {
   @@index([deviceId, createdAt])
   @@index([actorId, createdAt])
   @@index([type, createdAt])
+  @@index([batchId])
 }
 
 model AuditLog {
@@ -149,4 +155,38 @@ model AuditLog {
 
   @@index([entityType, entityId, createdAt])
   @@index([actorId, createdAt])
+}
+
+enum PhysicalCountStatus {
+  OPEN
+  CLOSED
+  CANCELLED
+}
+
+// The snapshot deliberately does not reference individual devices by FK:
+// historic counts survive later device corrections and deletions.
+model PhysicalCount {
+  id             String @id @default(cuid())
+  locationId     String
+  locationName   String
+  openKey        String? @unique
+  status         PhysicalCountStatus @default(OPEN)
+  expected       Json
+  readings       Json
+  changes        Json?
+  expectedCount  Int
+  verifiedCount  Int @default(0)
+  exceptionCount Int @default(0)
+  revision       Int @default(0)
+  createdById    String
+  createdByName  String
+  closedById     String?
+  closedByName   String?
+  closingNotes   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  closedAt       DateTime?
+
+  @@index([locationId, createdAt])
+  @@index([status, createdAt])
 }
