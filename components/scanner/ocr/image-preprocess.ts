@@ -38,6 +38,7 @@ function makeCanvas(
 
 export async function preprocessOcrImage(
   file: File,
+  rotation = 0,
 ): Promise<PreparedImages> {
   const image = await loadImage(file);
 
@@ -55,9 +56,11 @@ export async function preprocessOcrImage(
     maxSide / Math.max(originalWidth, originalHeight),
   );
 
+  const angle = [0,90,180,270].includes(rotation) ? rotation : 0;
+  const swapped = angle === 90 || angle === 270;
   const full = makeCanvas(
-    originalWidth * scale,
-    originalHeight * scale,
+    (swapped ? originalHeight : originalWidth) * scale,
+    (swapped ? originalWidth : originalHeight) * scale,
   );
 
   const fullContext = full.getContext('2d', {
@@ -70,13 +73,13 @@ export async function preprocessOcrImage(
 
   fullContext.fillStyle = '#ffffff';
   fullContext.fillRect(0, 0, full.width, full.height);
-  fullContext.drawImage(
-    image,
-    0,
-    0,
-    full.width,
-    full.height,
-  );
+  fullContext.save();
+  fullContext.translate(full.width / 2, full.height / 2);
+  fullContext.rotate(angle * Math.PI / 180);
+  const width = swapped ? full.height : full.width;
+  const height = swapped ? full.width : full.height;
+  fullContext.drawImage(image, -width / 2, -height / 2, width, height);
+  fullContext.restore();
 
   // Segunda versión: ampliar la imagen y mejorar
   // ligeramente el contraste sin perder las letras.

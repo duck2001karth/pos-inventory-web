@@ -32,7 +32,7 @@ function normalizeLine(text: string): string {
   return text
     .normalize('NFKC')
     .toUpperCase()
-    .replace(/[|]/g, 'I')
+    .replace(/\bIME\|/g, 'IMEI')
     .trim();
 }
 
@@ -47,9 +47,9 @@ function extractImei(
     return '';
   }
 
-  let digits = lines[lineIndex]
-    .slice(match.index + match[0].length)
-    .replace(/\D/g, '');
+  const tail = lines[lineIndex].slice(match.index + match[0].length).trim();
+  if (tail && !/^[0-9\s]+$/.test(tail)) return '';
+  let digits = tail.replace(/\s/g, '');
 
   // OCR puede dividir los 15 dígitos en dos líneas.
   for (
@@ -97,9 +97,7 @@ function extractSerial(
     }
   }
 
-  const serial = value
-    .split(/\s+(?=IMEI|MEID|MODEL|FCC|IC\b)/)[0]
-    .replace(/[^A-Z0-9-]/g, '');
+  const serial = value.trim();
 
   return /^[A-Z0-9-]{6,100}$/.test(serial)
     ? serial
@@ -112,6 +110,8 @@ export function parseSunmiLabel(
   const lines = rawText
     .split(/\r?\n/)
     .map(normalizeLine)
+    // Multiple printed labels may be recognised on one line. Split at labels, never concatenate unrelated tokens.
+    .flatMap(line => line.split(/\s+(?=IME[I1L]\b|IME[I1L][12](?=\s|[:=#.-])|(?:S\s*\/?\s*N|SERIAL(?:\s+NUMBER)?)\b|MEID\b|MODEL\b|FCC\b|IC\b)/))
     .filter(Boolean);
 
   const combined = lines.join(' ');
@@ -135,14 +135,14 @@ export function parseSunmiLabel(
   } else if (/\bT5940\b/.test(combined)) {
     data.model = 'V2s / T5940';
   } else if (/\bV2\s*PRO\b/.test(combined)) {
-    data.model = 'V2 PRO';
+    data.model = 'V2 PRO / T5921';
   } else if (/\bV2S\b/.test(combined)) {
-    data.model = 'V2s';
+    data.model = 'V2s / T5940';
   }
 
-  const imei1Pattern = /\bIME[I1L]\s*1?\s*[:=#.-]*/i;
-  const imei2Pattern = /\bIME[I1L]\s*2\s*[:=#.-]*/i;
-  const serialPattern = /\bS\s*\/?\s*N\s*[:=#.-]*/i;
+  const imei1Pattern = /\bIME[I1L](?:\s*1(?=\s*[:=#.-]|\s+\d))?\s*[:=#.-]*/i;
+  const imei2Pattern = /\bIME[I1L]\s*2(?=\s*[:=#.-]|\s+\d)\s*[:=#.-]*/i;
+  const serialPattern = /\b(?:S\s*\/?\s*N|SERIAL(?:\s+NUMBER)?)\b\s*[:=#.-]*/i;
   const meidPattern = /\bMEID\s*[:=#.-]*/i;
 
   for (let i = 0; i < lines.length; i++) {

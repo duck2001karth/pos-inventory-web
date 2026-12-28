@@ -1,241 +1,249 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, ClipboardCheck, Images, LoaderCircle, PackagePlus, ShieldAlert, Sparkles } from 'lucide-react';
-import { recognizeSunmiLabel } from '@/components/scanner/ocr/recognize-label';
-import type { SunmiLabelData } from '@/lib/utils/parse-sunmi-label';
+import { ArrowLeft, CheckCircle2, ClipboardCheck, Download, Images, LoaderCircle, PackagePlus, ShieldCheck, Pause, Trash2 } from 'lucide-react';
+import { createSunmiRecognizer } from '../recognize-label';
 import type { BatchItem } from './batch-types';
 import { emptyData, getFingerprint } from './batch-types';
-import { findLocalCollision, normalizeSunmiModel, validateBatchItem, verifyInDatabase } from './batch-validation';
+import { findLocalCollision, hasAttention, isConfirmed, normalizeData, validateBatchItem, verifyInDatabase } from './batch-validation';
 import OcrBatchUploader from './ocr-batch-uploader';
 import OcrBatchQueue from './ocr-batch-queue';
 import OcrBatchReview from './ocr-batch-review';
+import AlertDialog from '@/components/ui/alert-dialog';
+import Button from '@/components/ui/button';
+import { exportBatchCsv } from './batch-export';
 
-const MAX_FILES = 12;
-const MAX_FILE_BYTES = 12 * 1024 * 1024;
-const MAX_TOTAL_BYTES = 72 * 1024 * 1024;
+const MAX_FILES=24, MAX_FILE_BYTES=12*1024*1024, MAX_TOTAL_BYTES=96*1024*1024;
+type Operation='ocr'|'check'|'save';
+type Dialog={kind:'save'|'clear'|'retry'|'remove'|'leave';id?:string};
+type Progress={label:string; done:number; total:number; percent:number};
+const errorText=(cause:unknown,fallback:string)=>cause instanceof Error?cause.message:fallback;
 
-function normalizeData(input: SunmiLabelData): SunmiLabelData {
-  return {
-    ...input, brand: 'SUNMI', model: normalizeSunmiModel(input.model || ''),
-    serialNumber: (input.serialNumber || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0,100),
-    imei: (input.imei || '').replace(/\D/g, '').slice(0,15),
-    imei2: (input.imei2 || '').replace(/\D/g, '').slice(0,15),
-  };
-}
-
-export default function OcrBatchRegister() {
-  const router = useRouter();
-  const itemsRef = useRef<BatchItem[]>([]);
-  const activeRef = useRef(false);
-  const mounted = useRef(true);
-  const [items, setItems] = useState<BatchItem[]>([]);
-  const [selectedId, setSelectedId] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [phase, setPhase] = useState('');
-  const [error, setError] = useState('');
-  const [processed, setProcessed] = useState(0);
-
-  const sync = useCallback((next: BatchItem[]) => {
-    itemsRef.current = next;
-    if (mounted.current) setItems(next);
-  }, []);
-  const patch = useCallback((id: string, change: Partial<BatchItem>) => {
-    sync(itemsRef.current.map(item => item.id === id ? { ...item, ...change } : item));
-  }, [sync]);
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      itemsRef.current.forEach(item => URL.revokeObjectURL(item.preview));
-    };
-  }, []);
-
-  function addFiles(files: File[]) {
-    if (activeRef.current) return;
-    setError('');
-    const existing = itemsRef.current;
-    const allowed = Math.max(0, MAX_FILES - existing.length);
-    const accepted: BatchItem[] = [];
-    let total = existing.reduce((sum, item) => sum + item.file.size, 0);
-    let refused = 0;
-    for (const file of files) {
-      if (accepted.length >= allowed || !file.type.startsWith('image/') || file.size > MAX_FILE_BYTES || total + file.size > MAX_TOTAL_BYTES) {
-        refused++; continue;
-      }
-      total += file.size;
-      accepted.push({
-        id: crypto.randomUUID(), file, preview: URL.createObjectURL(file), name: file.name,
-        data: emptyData(), notes:'', reviewed:false, status:'pending', message:'Esperando reconocimiento.', fingerprint:'',
-      });
-    }
-    if (accepted.length) {
-      sync([...existing, ...accepted]);
-      setSelectedId(current => current || accepted[0].id);
-    }
-    if (refused) setError(`Se omitieron ${refused} fotos. Límite: ${MAX_FILES} fotos, 12 MB por foto y 72 MB en total.`);
+export default function OcrBatchRegister(){
+  const router=useRouter();
+  const itemsRef=useRef<BatchItem[]>([]);
+  const active=useRef(false),mounted=useRef(true),stop=useRef(false);
+  const [items,setItems]=useState<BatchItem[]>([]),[selectedId,setSelectedId]=useState('');
+  const [operation,setOperation]=useState<Operation|null>(null),[progress,setProgress]=useState<Progress|null>(null);
+  const [stopping,setStopping]=useState(false),[feedback,setFeedback]=useState(''),[dialog,setDialog]=useState<Dialog|null>(null);
+  const busy=operation!==null;
+  function sync(next:BatchItem[]){
+    itemsRef.current=next;
+    if(mounted.current)setItems(next);
   }
+  function patch(id:string,change:Partial<BatchItem>){
+    sync(itemsRef.current.map(item=>item.id===id?{...item,...change}:item));
+  }
+  useEffect(()=>{
+    mounted.current=true;stop.current=false;
+    return ()=>{mounted.current=false;stop.current=true;itemsRef.current.forEach(item=>URL.revokeObjectURL(item.preview));};
+  },[]);
+  useEffect(()=>{
+    const warn=(event:BeforeUnloadEvent)=>{if(itemsRef.current.some(item=>item.status!=='saved')){event.preventDefault();event.returnValue='';}};
+    window.addEventListener('beforeunload',warn);
+    return ()=>window.removeEventListener('beforeunload',warn);
+  },[]);
 
-  function removeItem(id: string) {
-    if (activeRef.current) return;
-    const item = itemsRef.current.find(x=>x.id===id);
-    if (!item || item.status==='saved') return;
+  function addFiles(files:File[]){
+    if(active.current)return;
+    const old=itemsRef.current, accepted:BatchItem[]=[];
+    let total=old.reduce((sum,item)=>sum+item.file.size,0);
+    const refused:Record<string,number>={};
+    const reject=(reason:string)=>{refused[reason]=(refused[reason]||0)+1;};
+    for(const file of files){
+      if(old.length+accepted.length>=MAX_FILES){reject('límite de 24 fotos');continue;}
+      if(!/^image\/(jpeg|png|webp|bmp|avif|gif|heic|heif)$/i.test(file.type)&&!(file.type===''&&/\.(jpe?g|png|webp|bmp|avif|gif|heic|heif)$/i.test(file.name))){reject('formato no admitido');continue;}
+      if(!file.size||file.size>MAX_FILE_BYTES){reject('archivo vacío o mayor de 12 MB');continue;}
+      if(total+file.size>MAX_TOTAL_BYTES){reject('límite de 96 MB por lote');continue;}
+      if([...old,...accepted].some(x=>x.file===file)){reject('archivo ya añadido');continue;}
+      total+=file.size;
+      accepted.push({id:crypto.randomUUID(),file,preview:URL.createObjectURL(file),name:file.name,data:emptyData(),notes:'',reviewed:false,status:'pending',message:'Pendiente de lectura.',fingerprint:'',rotation:0});
+    }
+    if(accepted.length){sync([...old,...accepted]);setSelectedId(current=>current||accepted[0].id);}
+    setFeedback([accepted.length?`${accepted.length} foto(s) añadida(s).`:'',...Object.entries(refused).map(([reason,count])=>`${count} omitida(s): ${reason}.`)].filter(Boolean).join(' '));
+  }
+  function remove(id:string){
+    const item=itemsRef.current.find(x=>x.id===id);
+    if(active.current||!item||item.status==='saved')return;
     URL.revokeObjectURL(item.preview);
-    const remainder = itemsRef.current.filter(x=>x.id!==id);
-    sync(remainder);
-    if (selectedId===id) setSelectedId(remainder[0]?.id ?? '');
+    const rest=itemsRef.current.filter(x=>x.id!==id);sync(rest);
+    if(selectedId===id)setSelectedId(rest[0]?.id??'');
   }
-
-  // Always use the current ref, never stale React state after await.
-  async function checkItem(id: string) {
-    const item = itemsRef.current.find(x=>x.id===id);
-    if (!item || item.status==='saved') return;
-    const fingerprint = getFingerprint(item);
-    const invalid = validateBatchItem(item);
-    if (invalid) { patch(id,{status:'invalid', message:invalid, fingerprint:'', reviewed:false}); return; }
-    const collision = findLocalCollision(item,itemsRef.current);
-    if (collision) { patch(id,{status:'duplicate',message:collision,fingerprint,reviewed:false}); return; }
-    patch(id,{status:'checking', message:'Comprobando duplicados en Supabase...', fingerprint:''});
-    try {
-      const result = await verifyInDatabase(item);
-      const current = itemsRef.current.find(x=>x.id===id);
-      if (!current || getFingerprint(current)!==fingerprint || current.status==='saved') return;
-      patch(id, {status:result.duplicate?'duplicate':'ready', fingerprint, message:result.message, reviewed:result.duplicate?false:current.reviewed});
-    } catch (cause) {
-      const current = itemsRef.current.find(x=>x.id===id);
-      if (!current || getFingerprint(current)!==fingerprint) return;
-      patch(id, {status:'error',fingerprint:'',message:cause instanceof Error?cause.message:'Falló la comprobación.',reviewed:false});
+  function clear(savedOnly=false){
+    if(active.current)return;
+    const rest=savedOnly?itemsRef.current.filter(x=>x.status!=='saved'):[];
+    itemsRef.current.filter(x=>!rest.includes(x)).forEach(x=>URL.revokeObjectURL(x.preview));
+    sync(rest);setSelectedId(rest[0]?.id??'');setFeedback(savedOnly?'Se retiraron de la cola los POS ya registrados.':'Lote vaciado.');
+  }
+  function start(kind:Operation,count:number){
+    if(active.current||!count)return false;
+    active.current=true;stop.current=false;setStopping(false);setOperation(kind);setFeedback('');
+    setProgress({label:'Preparando...',done:0,total:count,percent:0});return true;
+  }
+  function end(message:string){
+    active.current=false;
+    if(mounted.current){setOperation(null);setProgress(null);setStopping(false);setFeedback(message);}
+  }
+  function showProgress(label:string,done:number,total:number,percent:number){
+    if(mounted.current)setProgress({label,done,total,percent});
+  }
+  function requestStop(){stop.current=true;setStopping(true);}
+  async function checkItem(id:string){
+    const item=itemsRef.current.find(x=>x.id===id);
+    if(!item||item.status==='saved'||!mounted.current)return;
+    const fingerprint=getFingerprint(item);
+    const invalid=validateBatchItem(item);
+    if(invalid){patch(id,{status:'invalid',message:invalid,reviewed:false,fingerprint:'',stage:'check'});return;}
+    const collision=findLocalCollision(item,itemsRef.current);
+    if(collision){patch(id,{status:'duplicate',message:collision,reviewed:false,fingerprint:'',stage:'check'});return;}
+    patch(id,{status:'checking',message:'Comprobando identificadores en inventario...',stage:'check'});
+    try{
+      const result=await verifyInDatabase(item);
+      if(!mounted.current)return;
+      patch(id,{status:result.duplicate?'duplicate':'ready',message:result.message,fingerprint:result.duplicate?'':fingerprint,reviewed:!result.duplicate&&item.reviewed&&item.fingerprint===fingerprint,stage:'check'});
+    }catch(cause){
+      if(mounted.current)patch(id,{status:'error',fingerprint:'',message:errorText(cause,'No se pudo comprobar el inventario.'),reviewed:false,stage:'check'});
     }
   }
-
-  async function processAll() {
-    if (activeRef.current) return;
-    activeRef.current = true; setBusy(true); setError(''); setProcessed(0);
-    const ids = itemsRef.current.filter(item => item.status==='pending'||item.status==='error'||item.status==='invalid').map(x=>x.id);
-    try {
-      for (let index=0;index<ids.length;index++) {
-        const id=ids[index];
+  async function process(ids:string[]){
+    if(!start('ocr',ids.length))return;
+    const recognizer=createSunmiRecognizer();let done=0;
+    try{
+      for(const id of ids){
+        if(stop.current||!mounted.current)break;
         const item=itemsRef.current.find(x=>x.id===id);
-        if (!item) continue;
+        if(!item||item.status==='saved')continue;
         setSelectedId(id);
-        patch(id,{status:'processing',message:'Reconociendo texto de la etiqueta...', reviewed:false});
+        patch(id,{status:'processing',message:'Leyendo etiqueta...',reviewed:false,fingerprint:'',stage:'ocr'});
         try {
-          const result = await recognizeSunmiLabel(item.file, (percent, message) => {
-            if (mounted.current) setPhase(`${index+1}/${ids.length} · ${message} (${percent}%)`);
-          });
-          const normalized = normalizeData(result.data);
-          patch(id,{data:normalized, status:'review', message:result.passes>2?'Lectura adicional aplicada. Revisa los campos.':'Lectura completada. Revisa los campos.', fingerprint:''});
+          const result=await recognizer.recognize(item.file,(percent,label)=>showProgress(label,done,ids.length,percent),item.rotation||0);
+          if(!mounted.current)break;
+          patch(id,{data:normalizeData(result.data),status:'review',message:'Lectura terminada. Revisa los identificadores.',issues:result.issues,rawText:result.rawText,passes:result.passes,edited:false,fingerprint:''});
           await checkItem(id);
-        } catch(cause) {
-          patch(id,{status:'error',message:cause instanceof Error?cause.message:'No se pudo leer la foto.', reviewed:false});
+        }catch(cause){
+          if(mounted.current)patch(id,{status:'error',message:errorText(cause,'No se pudo leer la foto. Puedes corregir los datos manualmente.'),reviewed:false,stage:'ocr'});
         }
-        setProcessed(index+1);
+        done++;showProgress('Foto finalizada',done,ids.length,0);
       }
-    } finally {
-      activeRef.current=false; setBusy(false); setPhase('');
-    }
+    }finally{await recognizer.close();end(`${done} de ${ids.length} fotos analizadas. ${stop.current?'Proceso detenido; las demás siguen pendientes.':'Revisa las lecturas y confirma cada POS.'}`);}
   }
-
-  function edit(field: 'model'|'serialNumber'|'imei'|'imei2'|'notes', value: string) {
-    if (activeRef.current) return;
+  async function verify(ids:string[]){
+    if(!start('check',ids.length))return;
+    let done=0;
+    try{
+      for(const id of ids){
+        if(stop.current||!mounted.current)break;
+        showProgress('Comprobando inventario...',done,ids.length,0);
+        await checkItem(id);done++;
+      }
+    }finally{end(`${done} de ${ids.length} comprobaciones terminadas. Revisa el resultado de cada foto.`);}
+  }
+  function edit(field:'model'|'serialNumber'|'imei'|'imei2'|'notes',value:string){
+    if(active.current)return;
     const item=itemsRef.current.find(x=>x.id===selectedId);
-    if (!item || item.status==='saved') return;
-    if(field==='notes') {
-      patch(item.id,{notes:value.slice(0,1000),reviewed:false}); // No reiniciar la verificación por observaciones.
-    } else {
-      patch(item.id,{data:{...item.data,[field]:value},reviewed:false, status:'review',fingerprint:'',message:'Datos modificados. Se comprobarán nuevamente.'});
+    if(!item||item.status==='saved')return;
+    if(field==='notes')patch(item.id,{notes:value,reviewed:false});
+    else {
+      const data={...item.data,[field]:field==='serialNumber'?value.toUpperCase():value};
+      patch(item.id,{data,edited:true,reviewed:false,status:'review',fingerprint:'',message:'Datos modificados. Comprueba los identificadores antes de confirmar.'});
     }
   }
-
-  const selected=items.find(item=>item.id===selectedId);
-  const selectedIndex=items.findIndex(item=>item.id===selectedId);
-  const navigateSelected=useCallback((direction:-1|1)=>{const next=itemsRef.current[selectedIndex+direction];if(next)setSelectedId(next.id);},[selectedIndex]);
-  const selectedFingerprint=selected?getFingerprint(selected):'';
-  useEffect(() => {
-    if (!selected || busy || activeRef.current || selected.status!=='review') return;
-    if (validateBatchItem(selected)) return;
-    const timer = setTimeout(() => { void checkItem(selected.id); }, 650);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, selectedFingerprint, selected?.status, busy]);
-
-  async function saveAll() {
-    if (activeRef.current) return;
-    const targets = itemsRef.current.filter(x=>x.status==='ready'&&x.reviewed&&x.fingerprint===getFingerprint(x));
-    if (!targets.length) return;
-    activeRef.current=true;setBusy(true);setError('');setProcessed(0);
-    let saved=0;
-    try {
-      for (let index=0;index<targets.length;index++) {
-        const id=targets[index].id;
-        const item=itemsRef.current.find(x=>x.id===id);
-        if (!item || item.status!=='ready' || !item.reviewed) continue;
-        setSelectedId(id);
-        setPhase(`Registrando POS ${index+1} de ${targets.length}...`);
-        const collision = findLocalCollision(item,itemsRef.current);
-        if (collision) { patch(id,{status:'duplicate',message:collision,reviewed:false}); continue; }
-        patch(id,{status:'saving',message:'Registrando en Supabase...'});
-        try {
-          // Re-check immediately before write; the server also checks inside a DB transaction.
-          const verification=await verifyInDatabase(item);
-          if(verification.duplicate) {patch(id,{status:'duplicate',message:verification.message,reviewed:false});continue;}
-          const response=await fetch('/api/devices',{
-            method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({brand:'SUNMI',model:item.data.model,serialNumber:item.data.serialNumber,imei:item.data.imei,imei2:item.data.imei2,notes:item.notes.trim()}),
-          });
-          const result: {error?:string; device?:{internalCode?:string}}=await response.json();
-          if(!response.ok) {
-            patch(id,{status:response.status===409?'duplicate':'error',message:result.error||`Error HTTP ${response.status}`,reviewed:false});
-            continue;
-          }
-          if(!result.device?.internalCode) throw new Error('Registro sin confirmación. Consulta el inventario antes de reintentar.');
-          patch(id,{status:'saved',internalCode:result.device.internalCode,message:'Registrado correctamente.'});
-          saved++;
-        } catch(cause) {
-          patch(id,{status:'error',message:`${cause instanceof Error?cause.message:'Error de conexión'}. Comprueba el inventario antes de reintentar.`,reviewed:false});
-        } finally {setProcessed(index+1);}
-      }
-      if(saved) router.refresh();
-    } finally {activeRef.current=false;setBusy(false);setPhase('');}
+  function confirmItem(checked:boolean){
+    const item=itemsRef.current.find(x=>x.id===selectedId);
+    if(!item||active.current||item.status!=='ready'||item.fingerprint!==getFingerprint(item)||validateBatchItem(item)||findLocalCollision(item,itemsRef.current))return;
+    patch(item.id,{reviewed:checked});
   }
-
-  const stats={
-    total:items.length,
-    saved:items.filter(x=>x.status==='saved').length,
-    ready:items.filter(x=>x.status==='ready'&&x.reviewed&&x.fingerprint===getFingerprint(x)).length,
-    attention:items.filter(x=>['error','duplicate','invalid'].includes(x.status)).length,
-  };
-  const pending = items.some(x=>['pending','processing','checking','saving'].includes(x.status));
-  const readyToSave = stats.ready>0 && !busy && !pending;
-  return <main className="min-h-screen w-full space-y-5 bg-[var(--app-bg)] px-3 py-5 text-[var(--app-fg)] sm:px-6 lg:px-8">
-    <Link href="/inventario/registrar" className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--app-accent)]"><ArrowLeft size={17}/>Volver a registro individual</Link>
-    <header className="flex flex-wrap items-start justify-between gap-4">
-      <div><p className="text-xs font-bold uppercase tracking-widest text-[var(--app-accent)]">Centro de operaciones · OCR</p><h1 className="mt-2 text-2xl font-bold sm:text-3xl">Registro de POS por lotes</h1><p className="mt-2 max-w-2xl text-sm text-[var(--app-muted)]">Una fotografía por dispositivo. El OCR procesa secuencialmente y ningún POS se registra sin tu confirmación.</p></div>
-      <div className="rounded-2xl bg-[var(--app-accent-soft)] p-3 text-[var(--app-accent)]"><Images size={28}/></div>
+  async function save(){
+    const targets=itemsRef.current.filter(x=>isConfirmed(x,itemsRef.current));
+    if(!start('save',targets.length))return;
+    let done=0,saved=0;
+    try{
+      for(const target of targets){
+        if(stop.current||!mounted.current)break;
+        const item=itemsRef.current.find(x=>x.id===target.id);
+        if(!item||!isConfirmed(item,itemsRef.current))continue;
+        showProgress('Registrando POS...',done,targets.length,0);
+        setSelectedId(item.id);patch(item.id,{status:'saving',stage:'save',message:'Registrando en inventario...'});
+        try{
+          const verification=await verifyInDatabase(item);
+          if(!mounted.current)break;
+          if(verification.duplicate){patch(item.id,{status:'duplicate',message:verification.message,reviewed:false,fingerprint:''});continue;}
+          const response=await fetch('/api/devices',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({brand:'SUNMI',model:item.data.model,serialNumber:item.data.serialNumber,imei:item.data.imei,imei2:item.data.imei2,notes:item.notes.trim()})});
+          const result:{success?:boolean;error?:string;details?:{field:string;message:string}[];device?:{internalCode?:string}}=await response.json();
+          if(!mounted.current)break;
+          if(!response.ok){
+            const details=Array.isArray(result.details)?result.details.map(x=>x.message).join(' · '):'';
+            patch(item.id,{status:response.status===409?'duplicate':'error',message:[result.error||'No se pudo registrar el POS.',details].filter(Boolean).join(' '),reviewed:false,fingerprint:''});continue;
+          }
+          if(result.success!==true||!result.device?.internalCode)throw new Error('No se recibió confirmación de registro.');
+          patch(item.id,{status:'saved',internalCode:result.device.internalCode,message:'Registrado correctamente.'});saved++;
+        }catch(cause){
+          if(mounted.current)patch(item.id,{status:'error',message:`${errorText(cause,'Conexión interrumpida')} Comprueba el inventario antes de volver a registrar.`,reviewed:false,fingerprint:'',stage:'save'});
+        }finally{done++;}
+      }
+      if(saved&&mounted.current)router.refresh();
+    }finally{end(`${saved} de ${targets.length} POS registrados. ${targets.length-saved} no confirmados como registrados; consulta su estado en la cola.`);}
+  }
+  const selected=items.find(x=>x.id===selectedId), index=items.findIndex(x=>x.id===selectedId);
+  const pending=items.filter(x=>x.status==='pending');
+  const confirmed=items.filter(x=>isConfirmed(x,items)), ready=items.filter(x=>x.status==='ready'&&!x.reviewed&&!findLocalCollision(x,items));
+  const attention=items.filter(x=>hasAttention(x,items)),saved=items.filter(x=>x.status==='saved');
+  const review=items.filter(x=>x.status==='review'||x.status==='ready'||x.status==='invalid'||x.status==='duplicate'||x.status==='error');
+  const checkable=review.filter(x=>!validateBatchItem(x));
+  const size=items.reduce((sum,x)=>sum+x.file.size,0)/(1024*1024);
+  const dialogItem=items.find(x=>x.id===dialog?.id);
+  const overall=progress?Math.min(100,Math.round((progress.done+progress.percent/100)/progress.total*100)):0;
+  function nextReview(){
+    const candidates=items.filter(x=>x.status!=='saved'&&x.id!==selectedId&&!isConfirmed(x,items));
+    const next=candidates.find(x=>items.indexOf(x)>index)||candidates[0];if(next)setSelectedId(next.id);
+  }
+  return <main className="min-h-screen w-full space-y-4 bg-[var(--app-bg)] px-3 py-5 text-[var(--app-fg)] sm:px-6 lg:px-8">
+    <Link href="/inventario/registrar" className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--app-accent)]" onClick={e=>{if(busy){e.preventDefault();setFeedback('Detén el proceso y espera que termine la operación actual.');}else if(items.some(x=>x.status!=='saved')){e.preventDefault();setDialog({kind:'leave'});}}}><ArrowLeft size={16}/>Registro individual</Link>
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div><h1 className="text-2xl font-bold tracking-tight sm:text-3xl">OCR por lotes</h1><p className="mt-1 text-sm text-[var(--app-muted)]">Carga, compara y registra etiquetas SUNMI. Tú confirmas cada dispositivo.</p></div>
+      <Button variant="secondary" disabled={!items.length||busy} onClick={()=>exportBatchCsv(items)}><Download/>Exportar resultados</Button>
     </header>
-    <section className="app-panel space-y-4 p-4 sm:p-5">
-      <div className="flex items-center gap-2 font-semibold"><Sparkles size={19} className="text-[var(--app-accent)]"/>Añadir fotografías</div>
-      <OcrBatchUploader disabled={busy || items.length>=MAX_FILES} onFiles={addFiles}/>
-      <p className="text-xs text-[var(--app-muted)]">Máximo 12 imágenes por lote. Se procesan en el navegador, una por una. Si tomas fotografías sucesivas, usa «Tomar otra foto».</p>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[
-        ['Fotos',stats.total],['Confirmadas',stats.ready],['Registradas',stats.saved],['Atención',stats.attention],
-      ].map(([label,value])=><div key={label} className="rounded-xl bg-[var(--app-hover)] p-3"><p className="text-xs text-[var(--app-muted)]">{label}</p><p className="mt-1 text-2xl font-bold">{value}</p></div>)}</div>
-      {phase && <p role="status" className="flex items-center gap-2 text-sm text-[var(--app-accent)]"><LoaderCircle className="animate-spin" size={17}/>{phase} {processed>0?`· ${processed} finalizadas`:''}</p>}
-      {error && <p role="alert" className="rounded-xl bg-[var(--app-warning-soft)] p-3 text-sm text-[var(--app-warning)]">{error}</p>}
-      <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={busy || !items.some(x=>['pending','error','invalid'].includes(x.status))} onClick={()=>void processAll()} className="app-primary disabled:opacity-40"><Images size={18}/>Analizar fotos pendientes</button>
-        <button type="button" disabled={!readyToSave} onClick={()=>void saveAll()} className="flex min-h-11 items-center gap-2 rounded-xl border border-[var(--app-accent)] px-4 text-sm font-semibold text-[var(--app-accent)] disabled:opacity-40"><PackagePlus size={18}/>Registrar confirmadas ({stats.ready})</button>
-      </div>
-      <p className="flex items-start gap-2 text-xs text-[var(--app-muted)]"><ShieldAlert size={15} className="shrink-0"/>Revisa cada imagen, sus IMEI y observaciones antes de confirmar. Si alguna solicitud falla, consulta el inventario antes de repetir.</p>
-    </section>
-    <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(260px,0.32fr)_minmax(0,1fr)]">
-      <OcrBatchQueue items={items} selectedId={selectedId} disabled={busy} onSelect={setSelectedId} onRemove={removeItem}/>
-      <OcrBatchReview item={selected} disabled={busy} position={selectedIndex+1} total={items.length} onNavigate={navigateSelected} onUpdate={edit} onReviewed={checked => { const item=itemsRef.current.find(x=>x.id===selectedId); if(item)patch(item.id,{reviewed:checked}); }}/>
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+      {([['Fotos',items.length],['Pendientes',pending.length],['Por confirmar',ready.length],['Confirmadas',confirmed.length],['Con alertas',attention.length],['Registradas',saved.length]] as const).map(([label,count])=><div key={label} className="app-panel px-3 py-3"><p className="text-xs font-medium text-[var(--app-muted)]">{label}</p><p className={`mt-1 text-2xl font-bold tabular-nums ${label==='Con alertas'&&count?'text-[var(--app-warning)]':label==='Registradas'?'text-[var(--app-success)]':''}`}>{count}</p></div>)}
     </div>
-    {stats.saved>0 && <div role="status" className="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-[var(--app-success-soft)] p-4 text-sm text-[var(--app-success)]"><CheckCircle2 size={18}/>{stats.saved} dispositivos registrados. Puedes consultar los códigos en la cola.</div>}
-    <div className="text-sm text-[var(--app-muted)]"><ClipboardCheck className="mr-2 inline-block" size={17}/>Las fotografías están solo en memoria de esta pestaña; al recargar se perderá el lote no guardado.</div>
+    <section className="app-panel space-y-3 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">Fotografías del lote</h2><span className="text-xs tabular-nums text-[var(--app-muted)]">{items.length}/{MAX_FILES} fotos · {size.toFixed(1)}/96 MB</span></div>
+      <OcrBatchUploader disabled={busy||items.length>=MAX_FILES} onFiles={addFiles}/>
+      {progress&&<div className="space-y-2 rounded-xl border border-[var(--app-border)] bg-[var(--app-hover)] p-3"><div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span className="flex items-center gap-2 font-medium"><LoaderCircle size={17} className="animate-spin shrink-0"/>{progress.label}</span><span className="tabular-nums">{progress.done}/{progress.total} · {overall}%</span></div><progress aria-label="Progreso del lote" value={overall} max={100} className="h-2 w-full accent-[var(--app-accent)]"/>{stopping&&<p className="text-xs text-[var(--app-muted)]">Se detendrá después de la operación actual.</p>}</div>}
+      {feedback&&<p role="status" className="rounded-xl bg-[var(--app-hover)] px-3 py-2 text-sm break-words">{feedback}</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button disabled={busy||!pending.length} onClick={()=>void process(pending.map(x=>x.id))}><Images/>Analizar pendientes ({pending.length})</Button>
+        <Button variant="secondary" disabled={busy||!checkable.length} onClick={()=>void verify(checkable.map(x=>x.id))}><ShieldCheck/>Comprobar datos</Button>
+        <Button variant="secondary" disabled={!busy||stopping} onClick={requestStop}><Pause/>Detener</Button>
+        <span className="flex-1"/>
+        {saved.length>0&&<Button variant="ghost" disabled={busy} onClick={()=>clear(true)}>Retirar registradas</Button>}
+        <Button variant="ghost" disabled={busy||!items.length} onClick={()=>setDialog({kind:'clear'})}><Trash2/>Vaciar lote</Button>
+      </div>
+    </section>
+    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(250px,0.34fr)_minmax(0,1fr)]">
+      <OcrBatchQueue items={items} selectedId={selectedId} disabled={busy} onSelect={setSelectedId} onRemove={id=>setDialog({kind:'remove',id})}/>
+      <OcrBatchReview key={selected?.id??'empty'} item={selected} disabled={busy} position={index+1} total={items.length} collision={selected&&selected.status!=='saved'?findLocalCollision(selected,items):null}
+        onNavigate={direction=>{const next=items[index+direction];if(next)setSelectedId(next.id);}}
+        onUpdate={edit} onReviewed={confirmItem}
+        onVerify={()=>selected&&void verify([selected.id])}
+        onRetry={()=>selected&&setDialog({kind:'retry',id:selected.id})}
+        onRotate={()=>selected&&patch(selected.id,{rotation:((selected.rotation||0)+90)%360})}
+        onNextReview={nextReview}/>
+    </div>
+    <div className="sticky bottom-2 z-10 app-panel flex flex-wrap items-center justify-between gap-3 p-3 shadow-lg">
+      <div className="min-w-0"><p className="flex items-center gap-2 text-sm font-bold"><ClipboardCheck size={18} className="shrink-0 text-[var(--app-accent)]"/>{confirmed.length} POS confirmados para registrar</p><p className="mt-1 text-xs text-[var(--app-muted)]">Solo se enviarán los confirmados; los demás permanecerán en el lote.</p></div>
+      <Button disabled={busy||!confirmed.length} onClick={()=>setDialog({kind:'save'})}><PackagePlus/>Registrar ({confirmed.length})</Button>
+    </div>
+    {saved.length>0&&<p role="status" className="flex items-center gap-2 rounded-xl bg-[var(--app-success-soft)] p-3 text-sm text-[var(--app-success)]"><CheckCircle2 size={18}/>{saved.length} registrados en este lote. Descarga los resultados antes de retirarlos.</p>}
+    <p className="text-xs text-[var(--app-muted)]">Las fotos se procesan en el navegador y no se envían al servidor. El lote permanece en esta pestaña hasta que lo cierres o recargues.</p>
+    <AlertDialog open={dialog!==null} title={dialog?.kind==='save'?'Confirmar registro de POS':dialog?.kind==='retry'?'Volver a leer fotografía':dialog?.kind==='remove'?'Quitar fotografía':dialog?.kind==='leave'?'Salir del lote':'Vaciar lote'} description={dialog?.kind==='save'?`Se registrarán ${confirmed.length} dispositivos confirmados. Los pendientes, duplicados y no confirmados no se enviarán. El servidor volverá a revisar los identificadores.`:dialog?.kind==='retry'?`Se volverá a analizar ${dialogItem?.name??'la foto'} con su orientación actual. Se sustituirán los identificadores si la lectura termina; se conservarán las observaciones.`:dialog?.kind==='remove'?`Se quitará ${dialogItem?.name??'la fotografía'} de esta sesión. No se elimina ningún POS del inventario.`:dialog?.kind==='leave'?'Hay fotografías sin registrar. Si sales, se perderán los datos y fotografías de esta sesión. Los POS ya registrados se conservan.':'Se quitarán todas las fotografías y datos de esta sesión. Los POS ya registrados no se eliminan.'}
+      tone={dialog?.kind==='save'?'info':'warning'} destructive={dialog?.kind==='clear'||dialog?.kind==='remove'||dialog?.kind==='leave'} confirmText={dialog?.kind==='save'?`Registrar ${confirmed.length} POS`:dialog?.kind==='retry'?'Repetir lectura':dialog?.kind==='remove'?'Quitar fotografía':dialog?.kind==='leave'?'Salir del lote':'Vaciar lote'}
+      confirmDisabled={busy||(dialog?.kind==='save'&&!confirmed.length)}
+      onCancel={()=>setDialog(null)} onConfirm={()=>{const action=dialog;setDialog(null);if(action?.kind==='save')void save();else if(action?.kind==='clear')clear();else if(action?.kind==='leave')router.push('/inventario/registrar');else if(action?.kind==='remove'&&action.id)remove(action.id);else if(action?.kind==='retry'&&action.id)void process([action.id]);}}>
+      {dialog?.kind==='save'&&<ul className="max-h-36 space-y-1 overflow-auto rounded-lg border border-[var(--app-border)] p-3 text-sm">{confirmed.map(x=><li key={x.id} className="break-all font-mono">{x.data.serialNumber} · {x.data.model}</li>)}</ul>}
+    </AlertDialog>
   </main>;
 }

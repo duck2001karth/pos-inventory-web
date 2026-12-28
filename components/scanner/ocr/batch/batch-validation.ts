@@ -1,5 +1,5 @@
-import { isValidImei } from '@/lib/utils/parse-sunmi-label';
-import type { BatchItem } from './batch-types';
+import { isValidImei, type SunmiLabelData } from '@/lib/utils/parse-sunmi-label';
+import { getFingerprint, type BatchItem } from './batch-types';
 
 export function normalizeSunmiModel(value: string) {
   const text = value.toUpperCase();
@@ -8,40 +8,65 @@ export function normalizeSunmiModel(value: string) {
   return '';
 }
 
-export function validateBatchItem(item: BatchItem): string | null {
+// Never truncate an OCR identifier or silently turn an invalid value into a valid one.
+export function normalizeData(input: SunmiLabelData): SunmiLabelData {
+  return {...input, brand:'SUNMI', model:normalizeSunmiModel(input.model||''),
+    serialNumber:(input.serialNumber||'').trim().toUpperCase(),
+    imei:(input.imei||'').trim(), imei2:(input.imei2||'').trim()};
+}
+export type FieldErrors = Partial<Record<'model'|'serialNumber'|'imei'|'imei2'|'notes',string>>;
+export function batchFieldErrors(item: BatchItem): FieldErrors {
   const { model, serialNumber, imei, imei2 } = item.data;
-  if (model !== 'V2s / T5940' && model !== 'V2 PRO / T5921') return 'Selecciona el modelo SUNMI.';
-  if (!/^[A-Z0-9-]{6,100}$/.test(serialNumber)) return 'Revisa el número de serie.';
-  if (!isValidImei(imei)) return 'El IMEI 1 no es válido (15 dígitos y Luhn).';
-  if (model === 'V2s / T5940' && !isValidImei(imei2)) return 'El IMEI 2 es obligatorio para V2s.';
-  if (imei2 && !isValidImei(imei2)) return 'El IMEI 2 no es válido.';
-  if (imei2 && imei === imei2) return 'IMEI 1 e IMEI 2 deben ser distintos.';
-  if (item.notes.length > 1000) return 'Las observaciones admiten máximo 1000 caracteres.';
+  const errors:FieldErrors = {};
+  if (model !== 'V2s / T5940' && model !== 'V2 PRO / T5921') errors.model='Selecciona el modelo SUNMI.';
+  if (!/^[A-Z0-9-]{6,100}$/.test(serialNumber)) errors.serialNumber='Ingresa el S/N completo (6–100 caracteres alfanuméricos o guiones).';
+  if (!isValidImei(imei)) errors.imei='Debe tener 15 dígitos y superar Luhn.';
+  if (model === 'V2s / T5940' && !imei2) errors.imei2='El segundo IMEI es obligatorio para V2s.';
+  else if (imei2 && !isValidImei(imei2)) errors.imei2='Debe tener 15 dígitos y superar Luhn.';
+  else if (imei2 && imei === imei2) errors.imei2='No puede ser igual al IMEI 1.';
+  if (item.notes.length > 1000) errors.notes='Las observaciones admiten máximo 1000 caracteres.';
+  return errors;
+}
+export function validateBatchItem(item: BatchItem): string | null {
+  return Object.values(batchFieldErrors(item))[0] ?? null;
+}
+export function serialWarning(value:string):string|null {
+  if (!value || !/^[A-Z0-9-]{6,100}$/.test(value)) return null;
+  if (value.length!==13) return `S/N de ${value.length} caracteres. La referencia habitual del inventario es 13; verifica la etiqueta, no lo recortes ni completes.`;
+  if (value.includes('-')) return 'El S/N contiene un guion; comprueba que esté impreso en la etiqueta.';
   return null;
 }
-
-/** Un identificador no puede repetirse ni cruzarse entre IMEI 1 e IMEI 2. */
+/** Checks even partially corrected/error rows; ignores empty values, never ignores saved rows. */
 export function findLocalCollision(item: BatchItem, all: BatchItem[]): string | null {
-  const ids = [item.data.imei, item.data.imei2].filter(Boolean);
+  const ids = [item.data.imei, item.data.imei2].filter(v=>/^\d{15}$/.test(v));
   for (const other of all) {
-    if (other.id === item.id || other.status === 'error' || other.status === 'pending' || other.status === 'processing') continue;
-    if (item.data.serialNumber && item.data.serialNumber === other.data.serialNumber) return `S/N repetido en ${other.name}`;
-    const otherIds = [other.data.imei, other.data.imei2].filter(Boolean);
-    if (ids.some(v => otherIds.includes(v))) return `IMEI repetido en ${other.name}`;
+    if (other.id === item.id) continue;
+    if (item.data.serialNumber && item.data.serialNumber===other.data.serialNumber) return `S/N repetido en ${other.name}`;
+    for(const field of ['imei','imei2'] as const) {
+      if(ids.includes(other.data[field])) return `IMEI repetido en ${other.name} (${field==='imei'?'IMEI 1':'IMEI 2'})`;
+    }
   }
   return null;
 }
-
+export function isConfirmed(item:BatchItem,all:BatchItem[]):boolean {
+  return item.status==='ready'&&item.reviewed&&item.fingerprint===getFingerprint(item)&&!validateBatchItem(item)&&!findLocalCollision(item,all);
+}
+export function hasAttention(item:BatchItem,all:BatchItem[]):boolean {
+  return ['error','duplicate','invalid'].includes(item.status) || (['review','ready'].includes(item.status)&&Boolean(validateBatchItem(item)||findLocalCollision(item,all)));
+}
 export async function verifyInDatabase(item: BatchItem, signal?: AbortSignal): Promise<{ duplicate: boolean; message: string }> {
   const params = new URLSearchParams({ serial: item.data.serialNumber, imei: item.data.imei });
   if (item.data.imei2) params.set('imei2', item.data.imei2);
-  const response = await fetch(`/api/devices?${params}`, {
-    credentials: 'same-origin', cache: 'no-store', signal,
-  });
-  let body: { exists?: boolean; error?: string; device?: { internalCode?: string } };
-  try { body = await response.json(); } catch { throw new Error(`La verificación respondió HTTP ${response.status}.`); }
+  const response = await fetch(`/api/devices?${params}`, {credentials:'same-origin',cache:'no-store',signal});
+  let body: { exists?: boolean; error?: string; device?: { internalCode?: string; serialNumber?:string; imei?:string; imei2?:string } };
+  try { body = await response.json(); } catch { throw new Error('El inventario no devolvió una respuesta válida.'); }
   if (!response.ok) throw new Error(body.error || 'No se pudo comprobar el inventario.');
-  return body.exists
-    ? { duplicate: true, message: `Ya existe en inventario: ${body.device?.internalCode ?? 'dispositivo registrado'}` }
-    : { duplicate: false, message: 'Identificadores disponibles. Revisa la fotografía y confirma.' };
+  if(typeof body.exists!=='boolean')throw new Error('No se recibió confirmación del inventario. Reintenta la comprobación.');
+  if(!body.exists)return {duplicate:false,message:'Identificadores disponibles. Compara la etiqueta y confirma.'};
+  const fields:string[]=[];
+  if(body.device?.serialNumber===item.data.serialNumber)fields.push('S/N');
+  const existing=[body.device?.imei,body.device?.imei2];
+  if(existing.includes(item.data.imei))fields.push('IMEI 1');
+  if(item.data.imei2&&existing.includes(item.data.imei2))fields.push('IMEI 2');
+  return {duplicate:true,message:`${fields.length?fields.join(' e ')+' ya registrado(s)':'Identificador ya registrado'}: ${body.device?.internalCode??'dispositivo existente'}`};
 }
