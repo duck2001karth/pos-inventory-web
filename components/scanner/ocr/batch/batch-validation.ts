@@ -20,9 +20,11 @@ export function batchFieldErrors(item: BatchItem): FieldErrors {
   const errors:FieldErrors = {};
   if (model !== 'V2s / T5940' && model !== 'V2 PRO / T5921') errors.model='Selecciona el modelo SUNMI.';
   if (!/^[A-Z0-9-]{6,100}$/.test(serialNumber)) errors.serialNumber='Ingresa el S/N completo (6–100 caracteres alfanuméricos o guiones).';
-  if (!isValidImei(imei)) errors.imei='Debe tener 15 dígitos y superar Luhn.';
+  if (!/^\d{15}$/.test(imei)) errors.imei='Ingresa los 15 dígitos impresos en la etiqueta.';
+  else if (!isValidImei(imei)) errors.imei='El IMEI leído tiene 15 dígitos, pero no supera Luhn. Compara todos los dígitos con la foto.';
   if (model === 'V2s / T5940' && !imei2) errors.imei2='El segundo IMEI es obligatorio para V2s.';
-  else if (imei2 && !isValidImei(imei2)) errors.imei2='Debe tener 15 dígitos y superar Luhn.';
+  else if (imei2 && !/^\d{15}$/.test(imei2)) errors.imei2='Ingresa los 15 dígitos impresos en la etiqueta.';
+  else if (imei2 && !isValidImei(imei2)) errors.imei2='El IMEI 2 leído no supera Luhn. Compara todos los dígitos con la foto.';
   else if (imei2 && imei === imei2) errors.imei2='No puede ser igual al IMEI 1.';
   if (item.notes.length > 1000) errors.notes='Las observaciones admiten máximo 1000 caracteres.';
   return errors;
@@ -32,7 +34,7 @@ export function validateBatchItem(item: BatchItem): string | null {
 }
 export function serialWarning(value:string):string|null {
   if (!value || !/^[A-Z0-9-]{6,100}$/.test(value)) return null;
-  if (value.length!==13) return `S/N de ${value.length} caracteres. La referencia habitual del inventario es 13; verifica la etiqueta, no lo recortes ni completes.`;
+  if (value.length!==12 && value.length!==13) return `S/N de ${value.length} caracteres. Se han observado series de 12 y 13 caracteres; verifica la etiqueta, no lo recortes ni completes.`;
   if (value.includes('-')) return 'El S/N contiene un guion; comprueba que esté impreso en la etiqueta.';
   return null;
 }
@@ -48,8 +50,11 @@ export function findLocalCollision(item: BatchItem, all: BatchItem[]): string | 
   }
   return null;
 }
+export function needsDatabaseCheck(item:BatchItem):boolean {
+  return item.status!=='ready'||item.fingerprint!==getFingerprint(item);
+}
 export function isConfirmed(item:BatchItem,all:BatchItem[]):boolean {
-  return item.status==='ready'&&item.reviewed&&item.fingerprint===getFingerprint(item)&&!validateBatchItem(item)&&!findLocalCollision(item,all);
+  return !needsDatabaseCheck(item)&&item.reviewed&&!validateBatchItem(item)&&!findLocalCollision(item,all);
 }
 export function hasAttention(item:BatchItem,all:BatchItem[]):boolean {
   return ['error','duplicate','invalid'].includes(item.status) || (['review','ready'].includes(item.status)&&Boolean(validateBatchItem(item)||findLocalCollision(item,all)));

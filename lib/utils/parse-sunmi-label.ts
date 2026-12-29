@@ -32,7 +32,7 @@ function normalizeLine(text: string): string {
   return text
     .normalize('NFKC')
     .toUpperCase()
-    .replace(/\bIME\|/g, 'IMEI')
+    .replace(/\bIME\s*\|/g, 'IMEI')
     .trim();
 }
 
@@ -48,8 +48,13 @@ function extractImei(
   }
 
   const tail = lines[lineIndex].slice(match.index + match[0].length).trim();
-  if (tail && !/^[0-9\s]+$/.test(tail)) return '';
-  let digits = tail.replace(/\s/g, '');
+  // Conservar la secuencia numérica completa, ignorando ruido separado
+  // por espacios (p. ej. "IME|:860438032275614 mn").
+  const numeric = tail.match(/^\d+(?:[ \t]+\d+)*/)?.[0] ?? '';
+  const rest = tail.slice(numeric.length);
+  if (tail && (!numeric || (rest && !/^[\s:;,.|]/.test(rest)))) return '';
+  let digits = numeric.replace(/\s/g, '');
+  if (rest) return /^\d{15}$/.test(digits) ? digits : '';
 
   // OCR puede dividir los 15 dígitos en dos líneas.
   for (
@@ -97,11 +102,15 @@ function extractSerial(
     }
   }
 
-  const serial = value.trim();
-
-  return /^[A-Z0-9-]{6,100}$/.test(serial)
-    ? serial
-    : '';
+  const serial = value.match(/^[A-Z0-9-]+/)?.[0] ?? '';
+  const rest = value.slice(serial.length);
+  if (!/^[A-Z0-9-]{6,100}$/.test(serial)) return '';
+  if (!rest) return serial;
+  // No cortar un identificador pegado a un símbolo o a otro fragmento.
+  // Ante ruido separado, recuperar únicamente un token SUNMI habitual.
+  return /^V\d[A-Z0-9]{10,11}$/.test(serial) && /^\s+/.test(rest)
+    && !/^[\s]*[A-Z0-9-]*\d[A-Z0-9-]*(?:\s|$)/.test(rest)
+    ? serial : '';
 }
 
 export function parseSunmiLabel(
@@ -111,7 +120,7 @@ export function parseSunmiLabel(
     .split(/\r?\n/)
     .map(normalizeLine)
     // Multiple printed labels may be recognised on one line. Split at labels, never concatenate unrelated tokens.
-    .flatMap(line => line.split(/\s+(?=IME[I1L]\b|IME[I1L][12](?=\s|[:=#.-])|(?:S\s*\/?\s*N|SERIAL(?:\s+NUMBER)?)\b|MEID\b|MODEL\b|FCC\b|IC\b)/))
+    .flatMap(line => line.split(/\s+(?=IME[I1L]\b|IME[I1L][12](?=\s|[:=#.-])|(?:S\s*[/.]?\s*N|SERIAL(?:\s+NUMBER)?)\b|MEID\b|MODEL\b|FCC\b|IC\b)/))
     .filter(Boolean);
 
   const combined = lines.join(' ');
@@ -142,7 +151,7 @@ export function parseSunmiLabel(
 
   const imei1Pattern = /\bIME[I1L](?:\s*1(?=\s*[:=#.-]|\s+\d))?\s*[:=#.-]*/i;
   const imei2Pattern = /\bIME[I1L]\s*2(?=\s*[:=#.-]|\s+\d)\s*[:=#.-]*/i;
-  const serialPattern = /\b(?:S\s*\/?\s*N|SERIAL(?:\s+NUMBER)?)\b\s*[:=#.-]*/i;
+  const serialPattern = /\b(?:S\s*[/.]?\s*N|SERIAL(?:\s+NUMBER)?)\b\s*[:=#.-]*/i;
   const meidPattern = /\bMEID\s*[:=#.-]*/i;
 
   for (let i = 0; i < lines.length; i++) {

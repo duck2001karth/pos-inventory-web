@@ -7,6 +7,7 @@ export type OcrResult = {
   rawText: string;
   passes: number;
   issues: OcrIssues;
+  candidates: Partial<Record<OcrField, string[]>>;
 };
 
 type Progress = (value: number, status: string) => void;
@@ -23,22 +24,31 @@ function choose(field: OcrField, values: string[], issues: OcrIssues): string {
     if (nonEmpty.length < values.length) issues[field] = 'El dato no apareció en todas las lecturas; verifica la fotografía.';
     return ranked[0][0];
   }
-  if (ranked[0][1] > ranked[1][1]) {
-    issues[field] = 'Hay otras lecturas distintas; compara los dígitos con la foto.';
-    return ranked[0][0];
-  }
   if (field === 'imei' || field === 'imei2') {
     const valid = ranked.filter(([value]) => isValidImei(value));
     if (valid.length === 1) {
-      issues[field] = 'Lecturas discrepantes; se seleccionó el único IMEI con Luhn válido. Revisar foto.';
+      issues[field] = 'Lecturas distintas: se recuperó el único IMEI con Luhn válido. Compara la foto.';
       return valid[0][0];
     }
+    if (valid.length > 1 && valid[0][1] > valid[1][1]) {
+      issues[field] = 'Hay otros IMEI válidos detectados; confirma cuál aparece en la etiqueta.';
+      return valid[0][0];
+    }
+  } else if (ranked[0][1] > ranked[1][1]) {
+    issues[field] = 'Hay otras lecturas distintas; compara el dato con la foto.';
+    return ranked[0][0];
+  } else if (field === 'serialNumber') {
+    const typical = ranked.filter(([value]) => /^V\d[A-Z0-9]{10,11}$/.test(value));
+    if (typical.length === 1) {
+      issues[field] = 'Se recuperó la lectura con formato SUNMI habitual. Compara la etiqueta.';
+      return typical[0][0];
+    }
   }
-  issues[field] = 'Lecturas contradictorias sin consenso. Escribe el dato desde la etiqueta.';
+  issues[field] = 'Lecturas distintas. Selecciona la lectura correcta o corrígela desde la foto.';
   return '';
 }
 
-function combine(readings: SunmiLabelData[]): { data: SunmiLabelData; issues: OcrIssues } {
+function combine(readings: SunmiLabelData[]): Pick<OcrResult, 'data' | 'issues' | 'candidates'> {
   const issues: OcrIssues = {};
   const values = (field: OcrField) => readings.map(item => item[field]);
   const data: SunmiLabelData = {
@@ -49,7 +59,11 @@ function combine(readings: SunmiLabelData[]): { data: SunmiLabelData; issues: Oc
     brand: readings.find(r => r.brand)?.brand ?? 'SUNMI',
     meid: readings.find(r => r.meid)?.meid ?? '',
   };
-  return { data, issues };
+  const candidates: OcrResult['candidates'] = {};
+  for (const field of ['serialNumber', 'imei', 'imei2', 'model'] as const) {
+    candidates[field] = [...new Set(values(field).filter(Boolean))];
+  }
+  return { data, issues, candidates };
 }
 function needExtraPass(result: {data: SunmiLabelData;issues: OcrIssues}) {
   const {data, issues} = result;

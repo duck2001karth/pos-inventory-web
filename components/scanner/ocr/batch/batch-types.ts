@@ -1,5 +1,5 @@
 import type { SunmiLabelData } from '@/lib/utils/parse-sunmi-label';
-import type { OcrIssues } from '../ocr-read-status';
+import type { OcrField, OcrIssues } from '../ocr-read-status';
 
 export type BatchStatus =
   | 'pending' | 'processing' | 'review' | 'checking' | 'ready'
@@ -19,6 +19,7 @@ export type BatchItem = {
   internalCode?: string;
   stage?: 'ocr' | 'check' | 'save';
   issues?: OcrIssues;
+  candidates?: Partial<Record<OcrField, string[]>>;
   rawText?: string;
   passes?: number;
   rotation?: number;

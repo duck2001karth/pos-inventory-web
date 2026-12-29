@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, ClipboardCheck, Download, Images, LoaderCircle, PackagePlus, ShieldCheck, Pause, Trash2 } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ClipboardCheck, Download, Images, LoaderCircle, PackagePlus, Pause, Trash2 } from 'lucide-react';
 import { createSunmiRecognizer } from '../recognize-label';
 import type { BatchItem } from './batch-types';
 import { emptyData, getFingerprint } from './batch-types';
-import { findLocalCollision, hasAttention, isConfirmed, normalizeData, validateBatchItem, verifyInDatabase } from './batch-validation';
+import { findLocalCollision, hasAttention, isConfirmed, needsDatabaseCheck, normalizeData, validateBatchItem, verifyInDatabase } from './batch-validation';
 import OcrBatchUploader from './ocr-batch-uploader';
 import OcrBatchQueue from './ocr-batch-queue';
 import OcrBatchReview from './ocr-batch-review';
@@ -24,6 +24,7 @@ const errorText=(cause:unknown,fallback:string)=>cause instanceof Error?cause.me
 export default function OcrBatchRegister(){
   const router=useRouter();
   const itemsRef=useRef<BatchItem[]>([]);
+  const reviewRef=useRef<HTMLDivElement>(null);
   const active=useRef(false),mounted=useRef(true),stop=useRef(false);
   const [items,setItems]=useState<BatchItem[]>([]),[selectedId,setSelectedId]=useState('');
   const [operation,setOperation]=useState<Operation|null>(null),[progress,setProgress]=useState<Progress|null>(null);
@@ -92,19 +93,21 @@ export default function OcrBatchRegister(){
   function requestStop(){stop.current=true;setStopping(true);}
   async function checkItem(id:string){
     const item=itemsRef.current.find(x=>x.id===id);
-    if(!item||item.status==='saved'||!mounted.current)return;
+    if(!item||item.status==='saved'||!mounted.current)return false;
     const fingerprint=getFingerprint(item);
     const invalid=validateBatchItem(item);
-    if(invalid){patch(id,{status:'invalid',message:invalid,reviewed:false,fingerprint:'',stage:'check'});return;}
+    if(invalid){patch(id,{status:'invalid',message:invalid,reviewed:false,fingerprint:'',stage:'check'});return false;}
     const collision=findLocalCollision(item,itemsRef.current);
-    if(collision){patch(id,{status:'duplicate',message:collision,reviewed:false,fingerprint:'',stage:'check'});return;}
+    if(collision){patch(id,{status:'duplicate',message:collision,reviewed:false,fingerprint:'',stage:'check'});return false;}
     patch(id,{status:'checking',message:'Comprobando identificadores en inventario...',stage:'check'});
     try{
       const result=await verifyInDatabase(item);
-      if(!mounted.current)return;
+      if(!mounted.current)return false;
       patch(id,{status:result.duplicate?'duplicate':'ready',message:result.message,fingerprint:result.duplicate?'':fingerprint,reviewed:!result.duplicate&&item.reviewed&&item.fingerprint===fingerprint,stage:'check'});
+      return !result.duplicate;
     }catch(cause){
       if(mounted.current)patch(id,{status:'error',fingerprint:'',message:errorText(cause,'No se pudo comprobar el inventario.'),reviewed:false,stage:'check'});
+      return false;
     }
   }
   async function process(ids:string[]){
@@ -120,7 +123,7 @@ export default function OcrBatchRegister(){
         try {
           const result=await recognizer.recognize(item.file,(percent,label)=>showProgress(label,done,ids.length,percent),item.rotation||0);
           if(!mounted.current)break;
-          patch(id,{data:normalizeData(result.data),status:'review',message:'Lectura terminada. Revisa los identificadores.',issues:result.issues,rawText:result.rawText,passes:result.passes,edited:false,fingerprint:''});
+          patch(id,{data:normalizeData(result.data),status:'review',message:'Lectura terminada. Revisa los identificadores.',issues:result.issues,candidates:result.candidates,rawText:result.rawText,passes:result.passes,edited:false,fingerprint:''});
           await checkItem(id);
         }catch(cause){
           if(mounted.current)patch(id,{status:'error',message:errorText(cause,'No se pudo leer la foto. Puedes corregir los datos manualmente.'),reviewed:false,stage:'ocr'});
@@ -129,31 +132,30 @@ export default function OcrBatchRegister(){
       }
     }finally{await recognizer.close();end(`${done} de ${ids.length} fotos analizadas. ${stop.current?'Proceso detenido; las demás siguen pendientes.':'Revisa las lecturas y confirma cada POS.'}`);}
   }
-  async function verify(ids:string[]){
-    if(!start('check',ids.length))return;
-    let done=0;
-    try{
-      for(const id of ids){
-        if(stop.current||!mounted.current)break;
-        showProgress('Comprobando inventario...',done,ids.length,0);
-        await checkItem(id);done++;
-      }
-    }finally{end(`${done} de ${ids.length} comprobaciones terminadas. Revisa el resultado de cada foto.`);}
-  }
   function edit(field:'model'|'serialNumber'|'imei'|'imei2'|'notes',value:string){
     if(active.current)return;
     const item=itemsRef.current.find(x=>x.id===selectedId);
     if(!item||item.status==='saved')return;
-    if(field==='notes')patch(item.id,{notes:value,reviewed:false});
+    if(field==='notes')patch(item.id,{notes:value,reviewed:false,...(item.status==='ready'?{message:'Observaciones modificadas. Confirma nuevamente.'}:{})});
     else {
       const data={...item.data,[field]:field==='serialNumber'?value.toUpperCase():value};
-      patch(item.id,{data,edited:true,reviewed:false,status:'review',fingerprint:'',message:'Datos modificados. Comprueba los identificadores antes de confirmar.'});
+      patch(item.id,{data,edited:true,reviewed:false,status:'review',fingerprint:'',message:'Datos modificados. Se validarán al confirmar.'});
     }
   }
-  function confirmItem(checked:boolean){
+  async function confirmAndNext(){
     const item=itemsRef.current.find(x=>x.id===selectedId);
-    if(!item||active.current||item.status!=='ready'||item.fingerprint!==getFingerprint(item)||validateBatchItem(item)||findLocalCollision(item,itemsRef.current))return;
-    patch(item.id,{reviewed:checked});
+    if(!item||active.current||item.status==='saved'||validateBatchItem(item)||findLocalCollision(item,itemsRef.current))return;
+    if(needsDatabaseCheck(item)){
+      if(!start('check',1))return;
+      let ok=false;
+      try{ok=await checkItem(item.id);}finally{end(ok?'Identificadores disponibles.':'No se pudo confirmar. Revisa la incidencia de esta foto.');}
+      if(!ok||!mounted.current)return;
+    }
+    patch(item.id,{reviewed:true,message:'Confirmado. Listo para registrar.'});
+    nextReview(item.id);
+  }
+  function undoConfirmation(){
+    if(!active.current&&selectedId)patch(selectedId,{reviewed:false,message:'Confirmación retirada. Revisa y confirma nuevamente.'});
   }
   async function save(){
     const targets=itemsRef.current.filter(x=>isConfirmed(x,itemsRef.current));
@@ -167,9 +169,6 @@ export default function OcrBatchRegister(){
         showProgress('Registrando POS...',done,targets.length,0);
         setSelectedId(item.id);patch(item.id,{status:'saving',stage:'save',message:'Registrando en inventario...'});
         try{
-          const verification=await verifyInDatabase(item);
-          if(!mounted.current)break;
-          if(verification.duplicate){patch(item.id,{status:'duplicate',message:verification.message,reviewed:false,fingerprint:''});continue;}
           const response=await fetch('/api/devices',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
             body:JSON.stringify({brand:'SUNMI',model:item.data.model,serialNumber:item.data.serialNumber,imei:item.data.imei,imei2:item.data.imei2,notes:item.notes.trim()})});
           const result:{success?:boolean;error?:string;details?:{field:string;message:string}[];device?:{internalCode?:string}}=await response.json();
@@ -191,14 +190,18 @@ export default function OcrBatchRegister(){
   const pending=items.filter(x=>x.status==='pending');
   const confirmed=items.filter(x=>isConfirmed(x,items)), ready=items.filter(x=>x.status==='ready'&&!x.reviewed&&!findLocalCollision(x,items));
   const attention=items.filter(x=>hasAttention(x,items)),saved=items.filter(x=>x.status==='saved');
-  const review=items.filter(x=>x.status==='review'||x.status==='ready'||x.status==='invalid'||x.status==='duplicate'||x.status==='error');
-  const checkable=review.filter(x=>!validateBatchItem(x));
   const size=items.reduce((sum,x)=>sum+x.file.size,0)/(1024*1024);
   const dialogItem=items.find(x=>x.id===dialog?.id);
   const overall=progress?Math.min(100,Math.round((progress.done+progress.percent/100)/progress.total*100)):0;
-  function nextReview(){
-    const candidates=items.filter(x=>x.status!=='saved'&&x.id!==selectedId&&!isConfirmed(x,items));
-    const next=candidates.find(x=>items.indexOf(x)>index)||candidates[0];if(next)setSelectedId(next.id);
+  function openReview(id:string){
+    setSelectedId(id);
+    requestAnimationFrame(()=>reviewRef.current?.scrollIntoView({block:'start',behavior:'auto'}));
+  }
+  function nextReview(currentId=selectedId){
+    const all=itemsRef.current, currentIndex=all.findIndex(x=>x.id===currentId);
+    const candidates=all.filter(x=>x.status!=='saved'&&x.id!==currentId&&!isConfirmed(x,all));
+    const next=candidates.find(x=>all.indexOf(x)>currentIndex)||candidates[0];
+    if(next)openReview(next.id);
   }
   return <main className="min-h-screen w-full space-y-4 bg-[var(--app-bg)] px-3 py-5 text-[var(--app-fg)] sm:px-6 lg:px-8">
     <Link href="/inventario/registrar" className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--app-accent)]" onClick={e=>{if(busy){e.preventDefault();setFeedback('Detén el proceso y espera que termine la operación actual.');}else if(items.some(x=>x.status!=='saved')){e.preventDefault();setDialog({kind:'leave'});}}}><ArrowLeft size={16}/>Registro individual</Link>
@@ -216,7 +219,6 @@ export default function OcrBatchRegister(){
       {feedback&&<p role="status" className="rounded-xl bg-[var(--app-hover)] px-3 py-2 text-sm break-words">{feedback}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <Button disabled={busy||!pending.length} onClick={()=>void process(pending.map(x=>x.id))}><Images/>Analizar pendientes ({pending.length})</Button>
-        <Button variant="secondary" disabled={busy||!checkable.length} onClick={()=>void verify(checkable.map(x=>x.id))}><ShieldCheck/>Comprobar datos</Button>
         <Button variant="secondary" disabled={!busy||stopping} onClick={requestStop}><Pause/>Detener</Button>
         <span className="flex-1"/>
         {saved.length>0&&<Button variant="ghost" disabled={busy} onClick={()=>clear(true)}>Retirar registradas</Button>}
@@ -224,22 +226,23 @@ export default function OcrBatchRegister(){
       </div>
     </section>
     <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(250px,0.34fr)_minmax(0,1fr)]">
-      <OcrBatchQueue items={items} selectedId={selectedId} disabled={busy} onSelect={setSelectedId} onRemove={id=>setDialog({kind:'remove',id})}/>
+      <OcrBatchQueue items={items} selectedId={selectedId} disabled={busy} onSelect={openReview} onRemove={id=>setDialog({kind:'remove',id})}/>
+      <div ref={reviewRef} className="min-w-0 scroll-mt-24">
       <OcrBatchReview key={selected?.id??'empty'} item={selected} disabled={busy} position={index+1} total={items.length} collision={selected&&selected.status!=='saved'?findLocalCollision(selected,items):null}
-        onNavigate={direction=>{const next=items[index+direction];if(next)setSelectedId(next.id);}}
-        onUpdate={edit} onReviewed={confirmItem}
-        onVerify={()=>selected&&void verify([selected.id])}
+        onNavigate={direction=>{const next=items[index+direction];if(next)openReview(next.id);}}
+        onUpdate={edit} onConfirm={()=>void confirmAndNext()} onUndoConfirm={undoConfirmation}
         onRetry={()=>selected&&setDialog({kind:'retry',id:selected.id})}
         onRotate={()=>selected&&patch(selected.id,{rotation:((selected.rotation||0)+90)%360})}
-        onNextReview={nextReview}/>
+        onNextReview={()=>nextReview()}/>
+      </div>
     </div>
-    <div className="sticky bottom-2 z-10 app-panel flex flex-wrap items-center justify-between gap-3 p-3 shadow-lg">
+    <div className="lg:sticky lg:bottom-2 lg:z-10 app-panel flex flex-wrap items-center justify-between gap-3 p-3 shadow-lg">
       <div className="min-w-0"><p className="flex items-center gap-2 text-sm font-bold"><ClipboardCheck size={18} className="shrink-0 text-[var(--app-accent)]"/>{confirmed.length} POS confirmados para registrar</p><p className="mt-1 text-xs text-[var(--app-muted)]">Solo se enviarán los confirmados; los demás permanecerán en el lote.</p></div>
       <Button disabled={busy||!confirmed.length} onClick={()=>setDialog({kind:'save'})}><PackagePlus/>Registrar ({confirmed.length})</Button>
     </div>
     {saved.length>0&&<p role="status" className="flex items-center gap-2 rounded-xl bg-[var(--app-success-soft)] p-3 text-sm text-[var(--app-success)]"><CheckCircle2 size={18}/>{saved.length} registrados en este lote. Descarga los resultados antes de retirarlos.</p>}
     <p className="text-xs text-[var(--app-muted)]">Las fotos se procesan en el navegador y no se envían al servidor. El lote permanece en esta pestaña hasta que lo cierres o recargues.</p>
-    <AlertDialog open={dialog!==null} title={dialog?.kind==='save'?'Confirmar registro de POS':dialog?.kind==='retry'?'Volver a leer fotografía':dialog?.kind==='remove'?'Quitar fotografía':dialog?.kind==='leave'?'Salir del lote':'Vaciar lote'} description={dialog?.kind==='save'?`Se registrarán ${confirmed.length} dispositivos confirmados. Los pendientes, duplicados y no confirmados no se enviarán. El servidor volverá a revisar los identificadores.`:dialog?.kind==='retry'?`Se volverá a analizar ${dialogItem?.name??'la foto'} con su orientación actual. Se sustituirán los identificadores si la lectura termina; se conservarán las observaciones.`:dialog?.kind==='remove'?`Se quitará ${dialogItem?.name??'la fotografía'} de esta sesión. No se elimina ningún POS del inventario.`:dialog?.kind==='leave'?'Hay fotografías sin registrar. Si sales, se perderán los datos y fotografías de esta sesión. Los POS ya registrados se conservan.':'Se quitarán todas las fotografías y datos de esta sesión. Los POS ya registrados no se eliminan.'}
+    <AlertDialog open={dialog!==null} title={dialog?.kind==='save'?'Confirmar registro de POS':dialog?.kind==='retry'?'Volver a leer fotografía':dialog?.kind==='remove'?'Quitar fotografía':dialog?.kind==='leave'?'Salir del lote':'Vaciar lote'} description={dialog?.kind==='save'?`Se registrarán ${confirmed.length} dispositivos confirmados. Los pendientes, duplicados y no confirmados no se enviarán. El servidor impide duplicados al registrar.`:dialog?.kind==='retry'?`Se volverá a analizar ${dialogItem?.name??'la foto'} con su orientación actual. Se sustituirán los identificadores si la lectura termina; se conservarán las observaciones.`:dialog?.kind==='remove'?`Se quitará ${dialogItem?.name??'la fotografía'} de esta sesión. No se elimina ningún POS del inventario.`:dialog?.kind==='leave'?'Hay fotografías sin registrar. Si sales, se perderán los datos y fotografías de esta sesión. Los POS ya registrados se conservan.':'Se quitarán todas las fotografías y datos de esta sesión. Los POS ya registrados no se eliminan.'}
       tone={dialog?.kind==='save'?'info':'warning'} destructive={dialog?.kind==='clear'||dialog?.kind==='remove'||dialog?.kind==='leave'} confirmText={dialog?.kind==='save'?`Registrar ${confirmed.length} POS`:dialog?.kind==='retry'?'Repetir lectura':dialog?.kind==='remove'?'Quitar fotografía':dialog?.kind==='leave'?'Salir del lote':'Vaciar lote'}
       confirmDisabled={busy||(dialog?.kind==='save'&&!confirmed.length)}
       onCancel={()=>setDialog(null)} onConfirm={()=>{const action=dialog;setDialog(null);if(action?.kind==='save')void save();else if(action?.kind==='clear')clear();else if(action?.kind==='leave')router.push('/inventario/registrar');else if(action?.kind==='remove'&&action.id)remove(action.id);else if(action?.kind==='retry'&&action.id)void process([action.id]);}}>
