@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 
 import ScannerOcr from '@/components/scanner/scanner-ocr';
+import QuickPosObservations from '@/components/inventory/quick-pos-observations';
 import { isValidImei, type SunmiLabelData } from '@/lib/utils/parse-sunmi-label';
 
 type ModelOption = '' | 'V2s / T5940' | 'V2 PRO / T5921';
@@ -317,11 +318,7 @@ export default function RegisterPosForm() {
                 {!differentImeis && <p className="text-xs font-semibold text-[var(--app-danger)]">Ambos IMEI deben ser diferentes.</p>}
               </div>
             </div>
-            <div className="space-y-2">
-              <label htmlFor="notes" className={labelClass}>Observaciones</label>
-              <textarea id="notes" rows={3} maxLength={1000} disabled={saving} value={form.notes}
-                onChange={event => updateField('notes', event.target.value)} placeholder="Observaciones opcionales" className={`${fieldClass} resize-y`} />
-            </div>
+            <QuickPosObservations value={form.notes} disabled={saving} onChange={value=>updateField('notes',value)}/>
 
             <div className="space-y-3 border-t border-[var(--app-border)] pt-5">
               <h3 className="flex items-center gap-2 text-sm font-bold"><ShieldCheck size={19} className="text-[var(--app-accent)]" /> Verificación automática</h3>

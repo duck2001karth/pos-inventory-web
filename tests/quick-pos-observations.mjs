@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import ts from 'typescript';
+
+const require = createRequire(import.meta.url);
+const source = readFileSync(new URL('../lib/utils/quick-pos-observations.ts', import.meta.url), 'utf8');
+const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017 } }).outputText;
+const exports = {};
+new Function('require', 'exports', compiled)(require, exports);
+const { QUICK_POS_OBSERVATIONS, POS_NOTES_MAX_LENGTH, hasQuickObservation, toggleQuickObservation } = exports;
+
+assert.equal(new Set(QUICK_POS_OBSERVATIONS).size, QUICK_POS_OBSERVATIONS.length);
+assert.equal(POS_NOTES_MAX_LENGTH, 1000);
+let notes = toggleQuickObservation('', 'Batería defectuosa');
+assert.equal(notes, 'Batería defectuosa');
+notes = toggleQuickObservation(notes, 'Pantalla rota');
+notes = toggleQuickObservation(notes, 'Sistema lento');
+assert.equal(notes, 'Batería defectuosa; Pantalla rota; Sistema lento');
+assert(hasQuickObservation(notes, 'Pantalla rota'));
+assert.equal(toggleQuickObservation(notes, 'Pantalla rota'), 'Batería defectuosa; Sistema lento');
+assert.equal(toggleQuickObservation('Pantalla rota', 'Pantalla rota'), '');
+assert.equal(toggleQuickObservation('Detalle libre; Pantalla rota; Batería hinchada', 'Pantalla rota'), 'Detalle libre; Batería hinchada');
+assert.equal(toggleQuickObservation('Pantalla rota; detalle de la esquina; Pantalla rota', 'Pantalla rota'), 'detalle de la esquina');
+const custom = 'Pantalla rota solo en la esquina\nEquipo de caja 2';
+assert(!hasQuickObservation(custom, 'Pantalla rota'));
+assert.equal(toggleQuickObservation(toggleQuickObservation(custom, 'Pantalla rota'), 'Pantalla rota'), custom);
+const maxed = 'x'.repeat(1000);
+assert.equal(toggleQuickObservation(maxed, 'No carga'), maxed);
+const nearMax = 'x'.repeat(1000 - 2 - 'No carga'.length);
+assert.equal(toggleQuickObservation(nearMax, 'No carga').length, 1000);
+assert.equal(toggleQuickObservation(nearMax+'; No carga', 'No carga'), nearMax);
+assert.equal(toggleQuickObservation('Nota existente;', 'No carga'), 'Nota existente; No carga');
+assert.equal(toggleQuickObservation('No carga', 'Batería hinchada'), 'No carga; Batería hinchada');
+// Cada dispositivo almacena únicamente su propio texto (sin estado global).
+const first = { notes: toggleQuickObservation('', 'No imprime') };
+const second = { notes: toggleQuickObservation('', 'Botones dañados') };
+assert.equal(first.notes, 'No imprime');
+assert.equal(second.notes, 'Botones dañados');
+console.log('PASS: observaciones rápidas, selección múltiple, retirada, texto libre, límite de caracteres y separación por POS.');

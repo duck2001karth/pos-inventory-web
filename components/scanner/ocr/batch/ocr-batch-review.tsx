@@ -5,6 +5,7 @@ import type { BatchItem } from './batch-types';
 import { getFingerprint } from './batch-types';
 import { batchFieldErrors, serialWarning } from './batch-validation';
 import Button from '@/components/ui/button';
+import QuickPosObservations from '@/components/inventory/quick-pos-observations';
 type Field='model'|'serialNumber'|'imei'|'imei2'|'notes';
 type Props={item:BatchItem|undefined;disabled:boolean;position:number;total:number;collision:string|null;onNavigate:(d:-1|1)=>void;onUpdate:(field:Field,value:string)=>void;onConfirm:()=>void;onUndoConfirm:()=>void;onRetry:()=>void;onRotate:()=>void;onNextReview:()=>void};
 export default function OcrBatchReview({item,disabled,position,total,collision,onNavigate,onUpdate,onConfirm,onUndoConfirm,onRetry,onRotate,onNextReview}:Props){
@@ -51,7 +52,7 @@ export default function OcrBatchReview({item,disabled,position,total,collision,o
           {item.candidates?.[field]?.filter(candidate=>candidate!==value).map(candidate=><button key={candidate} type="button" disabled={locked} onClick={()=>onUpdate(field,candidate)} className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-[var(--app-border)] px-3 py-2 text-left text-xs hover:bg-[var(--app-hover)] disabled:opacity-50"><span className="font-semibold text-[var(--app-accent)]">Usar lectura OCR:</span><span className="break-all font-mono">{candidate}</span></button>)}
           </div>;
         })}
-        <label className="block space-y-1 text-sm font-semibold">Observaciones <span className="text-xs font-normal text-[var(--app-muted)]">({item.notes.length}/1000)</span><textarea className="app-field w-full resize-y text-sm" rows={3} maxLength={1000} disabled={locked} value={item.notes} onChange={e=>onUpdate('notes',e.target.value)} placeholder="Estado, faltantes o condición del POS..."/></label>
+        <QuickPosObservations value={item.notes} disabled={locked} onChange={value=>onUpdate('notes',value)}/>
         {item.status!=='saved'&&<>
           {confirmed?<div className="space-y-2 rounded-xl border border-[var(--app-border)] p-3"><p className="flex items-center gap-2 text-sm font-semibold text-[var(--app-success)]"><CheckCircle2 size={18}/>POS confirmado</p><Button variant="secondary" className="w-full" disabled={locked} onClick={onUndoConfirm}>Quitar confirmación</Button></div>:<div className="space-y-2"><p className="text-xs text-[var(--app-muted)]">Compara los identificadores con la etiqueta. Al confirmar, solo se comprobará el inventario si los datos cambiaron o aún no se han validado.</p><Button className="w-full" disabled={!canConfirm} onClick={onConfirm}><ShieldCheck/>Confirmar{total>1?' y continuar':''}</Button></div>}
           <Button variant="secondary" className="w-full" disabled={disabled||total<=1} onClick={onNextReview}>Siguiente por revisar<ChevronRight/></Button>
